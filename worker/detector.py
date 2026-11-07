@@ -6,11 +6,16 @@ replaces them with telephone-band static.
 
 Scope is deliberately narrow and honest: this catches direct, spoken identifiers.
 It does NOT claim to catch contextual names/employers, evasion, or cross-call clues,
-and it does NOT guarantee zero leaks. False positives (age, height, counts) are a
-later test concern.
+and it does NOT guarantee zero leaks.
+
+Property-based tests (tests/test_properties.py) drove three fixes: digit groups joined by
+separators ("555-0100") now count; email local parts with digits or spelled letters are
+covered from their first token; "I'm <number or common word>" (an age, height, mood) is
+not treated as a self-introduction.
 """
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 
 from stt import Word
@@ -19,6 +24,22 @@ NUMBER_WORDS = {
     "zero": 1, "oh": 1, "o": 1, "one": 1, "two": 1, "three": 1, "four": 1,
     "five": 1, "six": 1, "seven": 1, "eight": 1, "nine": 1, "niner": 1,
 }
+# Number words that are not single digits (ages, heights, counts). Never a name.
+OTHER_NUMBER_WORDS = {
+    "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen",
+    "eighteen", "nineteen", "twenty", "thirty", "forty", "fifty", "sixty", "seventy",
+    "eighty", "ninety", "hundred",
+}
+# Common words that follow "I'm" / "call me" but are not names. A heuristic, not complete.
+NOT_A_NAME = {
+    "a", "an", "the", "not", "so", "really", "just", "from", "in", "at", "on", "here", "there",
+    "going", "gonna", "good", "fine", "ok", "okay", "sure", "sorry", "glad", "happy", "tired",
+    "back", "home", "free", "busy", "new", "single", "also", "still", "very", "pretty", "kind",
+    "sort", "doing", "well", "great", "alright", "all", "about", "looking", "calling", "trying",
+    "married", "divorced", "excited", "nervous", "into", "with", "like", "only", "always",
+    "never", "usually", "actually", "later", "tomorrow", "tonight", "anytime", "sometime",
+}
+_SEPARATED_DIGITS = re.compile(r"^[\d\-.()]+$")
 TLDS = {"com", "org", "net", "io", "edu", "gov", "co", "us", "me"}
 INTRO_PATTERNS = [
     ["my", "name", "is"],
@@ -49,7 +70,21 @@ def _digit_count(w: Word) -> int:
         return 1
     if s.isdigit():
         return len(s)
+    if _SEPARATED_DIGITS.match(s):  # "555-0100", "555.0100", "(555)"
+        return sum(ch.isdigit() for ch in s)
     return 0
+
+
+def _is_numberish(s: str) -> bool:
+    return s in NUMBER_WORDS or s in OTHER_NUMBER_WORDS or any(ch.isdigit() for ch in s)
+
+
+def _is_letter(s: str) -> bool:
+    return len(s) == 1 and s.isalpha()
+
+
+def _is_digitish(s: str) -> bool:
+    return s.isdigit() or s in NUMBER_WORDS
 
 
 class Detector:
@@ -95,12 +130,25 @@ class Detector:
             if low[k] == "at" and 0 < k and k + 3 < len(words):
                 for m in range(k + 1, min(len(words) - 1, k + 5) + 1):
                     if m < len(words) and low[m] == "dot" and m + 1 < len(words) and low[m + 1] in TLDS:
-                        spans.append(FlaggedSpan(words[k - 1].start, words[m + 1].end, "email"))
+                        spans.append(FlaggedSpan(words[self._local_part_start(low, k)].start,
+                                                 words[m + 1].end, "email"))
                         break
             # literal token containing "@"
             if "@" in low[k]:
                 spans.append(FlaggedSpan(words[k].start, words[k].end, "email"))
         return spans
+
+    @staticmethod
+    def _local_part_start(low: list[str], k: int) -> int:
+        """Index of the first token of an email local part ending just before "at" (index k).
+        Covers spelled letters ("c e d a r") and a name followed by digits ("cedar 29")."""
+        j = k - 1
+        if _is_letter(low[j]) or _is_digitish(low[j]):
+            while j - 1 >= 0 and (_is_letter(low[j - 1]) or _is_digitish(low[j - 1])):
+                j -= 1
+            if all(_is_digitish(x) for x in low[j:k]) and j - 1 >= 0:
+                j -= 1  # include the name the digits belong to
+        return j
 
     def _detect_intros(self, words: list[Word]) -> list[FlaggedSpan]:
         spans: list[FlaggedSpan] = []
@@ -109,6 +157,9 @@ class Detector:
             for pat in INTRO_PATTERNS:
                 if i + len(pat) <= len(words) and low[i:i + len(pat)] == pat:
                     name_end = i + len(pat)
+                    nxt = low[name_end] if name_end < len(words) else ""
+                    if _is_numberish(nxt) or nxt in NOT_A_NAME:
+                        break  # "I'm forty", "I'm five foot ten", "I'm tired": not a name
                     cnt = 0
                     stop = {"and", "but", "i", "you", "from", "at", "dot", "is", "im", "i'm"}
                     while name_end < len(words) and cnt < 2 and low[name_end] not in stop:

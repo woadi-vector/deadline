@@ -40,3 +40,6 @@ livekit.local.yaml
 # local e2e artifacts
 tools/e2e/e2e.log
 tools/e2e/.worker-stopped
+
+# hypothesis example database
+.hypothesis/

@@ -15,7 +15,7 @@ a feature is added. Last audited: 2026-11-07.
 | Specs | **Used** | `.kiro/specs/anonymous-call/` (see below) |
 | Steering | **Used** | `.kiro/steering/` — 3 files, observed loaded into the agent's context (see below) |
 | MCP | Not used | No workspace or user `mcp.json`. |
-| Property-based testing | Not used | All tests are example/fixture based (`tests/`). |
+| Property-based testing | **Used** — found 3 real bugs | `tests/test_properties.py`, `docs/evidence/pbt-run-*.txt` (see below) |
 | Powers | Not used | None installed. |
 
 ## Specs (used)
@@ -28,10 +28,10 @@ a feature is added. Last audited: 2026-11-07.
 - Checkpoints record each phase's results, commands, and limitations:
   `CHECKPOINT-phase1.md`, `-phase2.md`, `-phase2h.md`, `-phase3-deepgram.md`,
   `-eos-correction.md`, `-live-connect-fix.md`, plus `PREFLIGHT-live-test.md`.
-- **Known gap (fix before submission):** all 24 `tasks.md` checkboxes are still unchecked, and
-  `design.md` predates later changes (direct Deepgram WebSocket client, operator heartbeat,
-  tone-test mode). The checkpoints hold the real progress. Was the guided Spec session workflow
-  used, or were spec files written in chat? Author to state.
+- Spec kept in sync (2026-11-07): `tasks.md` has a per-task status with evidence (done,
+  partly done, open) plus tasks added during the build; `design.md` §12 records each change
+  since the initial design and why. Was the guided Spec session workflow used, or were spec
+  files written in chat? Author to state.
 
 ## Steering (used)
 
@@ -60,6 +60,42 @@ update to this file.
 - Not yet verified: the hook firing from a real editor save. Kiro activates new hooks at the
   next session start. Change the status to "Used" after the first observed run.
 
+## Property-based testing (used)
+
+Added 2026-11-07. `tests/test_properties.py` uses Hypothesis 6.170.15 (pinned in
+`worker/requirements-dev.txt`): 8 properties, 300 generated examples each, about 8 s. It is
+part of `tests/run_fast.py`, so the save hook runs it.
+
+- **Generated inputs:** phone numbers as digit words, numerals, groups, or hyphen/dot-joined
+  tokens; emails with word, word+digits, or spelled local parts; self-introductions; harmless
+  phrases (age, height, pet count, times); random filler, word timing, pauses, splits into
+  final results, result delays, frame sizes, holdbacks.
+- **Properties:** phone/email/intro recall; no false positives on harmless phrases; pipeline
+  accountability (a released identifier sample is masked or the leak is recorded, never
+  silent); no leak with a holdback longer than the utterance; harmless audio untouched;
+  contiguous release with nothing stuck after the final flush.
+- **Run 1 (before fixes): 2/8 passed.** Shrunk counterexamples
+  (`docs/evidence/pbt-run-1-before-fixes.txt`):
+  1. `['000-0000']` — joined digit groups never counted: a **silent leak** (p1, p5, p6).
+  2. `['cedar', '1', 'at', 'example', 'dot', 'com']` — the email span started at `1`, so the
+     name was released (p2).
+  3. `["i'm", 'forty']` — an age masked as a self-introduction (p4, p7). This is one of the
+     spec's own false-positive examples, and the earlier fixtures never covered it.
+- **Fix:** `worker/detector.py`. **Run 2 (after): 8/8 passed**
+  (`docs/evidence/pbt-run-2-after-fixes.txt`). All other suites still pass (redaction 18/18,
+  mock 5/5, isolation 10/10).
+- **Open finding:** some generated cases still record a prefix leak even at the 2.5 s holdback
+  (7/49 in run 2): slowly spoken long numbers whose first final has fewer than 3 digits. The
+  leaks are recorded, not silent, so p5 passes. The fix trades false positives against delay
+  and is the author's decision (tasks A5). An earlier run happened to show 0/31 at 2.5 s; that
+  was sampling luck, not evidence.
+- **Scope:** simulated STT. These properties test the detector and pipeline logic across a
+  wide input distribution. They do not measure real recognition accuracy, and leak counts are
+  a generated mix, not a real-world rate.
+- **Attribution:** Kiro found all three bugs and the open finding by writing and running these
+  tests. The author asked for property-based testing; the specific bugs weren't known
+  beforehand.
+
 ## Agent capabilities used during the build (generic, not a judged feature category)
 
 - Web search/fetch to verify current provider facts before coding: LiveKit permission model,
@@ -85,7 +121,10 @@ Attribution is kept honest: "Kiro found" vs "the author caught in review; Kiro f
 5. **Kiro corrected its own claims:** "ringing" was text-only; an earlier "audible audio" test
    ran with autoplay restrictions off and measured before the `<audio>` element. A real ringtone,
    test tone, and stage-by-stage playback checks were added.
-6. **Author caught in review; Kiro fixed:** missing STT silently defaulted to unredacted relay
+6. **Kiro found (with property-based tests):** three detector bugs that every example-based
+   test had missed, one of them a silent leak (`000-0000` never flagged). It also found an open
+   leak case at the 2.5 s holdback. See "Property-based testing" above.
+7. **Author caught in review; Kiro fixed:** missing STT silently defaulted to unredacted relay
    (now fail-closed); end-of-speech released audio up to the cursor (now bounded to the
    provider-confirmed interval, test R14); an instruction to set a Deepgram spend cap was wrong
    (no hard cap exists; documented).
@@ -94,7 +133,6 @@ Attribution is kept honest: "Kiro found" vs "the author caught in review; Kiro f
 
 | Feature | What it would be | Effort |
 |---|---|---|
-| PBT | Hypothesis-based tests that generate identifiers (digit/word mixes, hyphenation, chunk splits, pauses) and harmless numbers, asserting masking and no-false-positive properties against the pipeline. | Low–medium |
 | MCP | Small MCP server exposing local test tooling (run suites, read content-free worker stats). | ~1 day |
 
 ## Version control
@@ -109,8 +147,9 @@ Attribution is kept honest: "Kiro found" vs "the author caught in review; Kiro f
 
 ## Open items before submission
 
-- Spec drift: `tasks.md` checkboxes and `design.md` (see Specs above).
 - Repository visibility: the submission requires a public repo; it starts private.
+- First observed trigger of the save hook.
+- Author to state: Kiro surface used; whether specs used the guided Spec workflow.
 
 ## Change log
 
@@ -118,3 +157,7 @@ Attribution is kept honest: "Kiro found" vs "the author caught in review; Kiro f
 - 2026-11-07: git initialized; snapshot commit.
 - 2026-11-07: added steering (3 files, observed loaded) and the `PostFileSave` worker-test hook
   with `tests/run_fast.py` (command verified; first editor-save trigger pending).
+- 2026-11-07: spec drift fixed (`tasks.md` status, `design.md` §12); author-confirmed audio
+  playback recorded (`CHECKPOINT-audio-playback.md`).
+- 2026-11-07: added property-based tests (Hypothesis); found and fixed 3 detector bugs; added to
+  the save hook's fast suite; pinned worker requirements.

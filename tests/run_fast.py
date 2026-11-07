@@ -1,6 +1,7 @@
 r"""Fast, local-only regression suites for the worker (used by the Kiro save hook).
 
-Runs the simulated-STT redaction fixtures and the mock-Deepgram adapter tests. Needs no
+Runs the simulated-STT redaction fixtures, the mock-Deepgram adapter tests, and the
+property-based tests (Hypothesis). Needs no
 LiveKit server and makes no external or billable calls: Deepgram credentials are removed from
 the child environment so nothing can reach the real provider, and the real usage counter is
 never touched (the mock tests use temporary state files).
@@ -14,7 +15,7 @@ import sys
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-SUITES = ["test_redaction.py", "test_stt_mock.py"]
+SUITES = ["test_redaction.py", "test_stt_mock.py", "test_properties.py"]
 
 
 def main() -> int:

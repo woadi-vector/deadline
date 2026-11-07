@@ -52,7 +52,8 @@
 
 - [~] **T3.1 Scripted identifier tests.** Numbers spoken as words; an identifier crossing chunk boundaries; recognition revisions (interim→committed correction); false positives such as age, height, and dog count. (AC-3, AC-6)
   - Done (simulated STT): numbers as words, chunk crossing, revisions (R1, R2, R8).
-  - Open: false positives (age, height, dog count) — being added as property-based tests; not yet run against live STT.
+  - Done (property-based, simulated STT): false positives for age, height, pet count, and clock times (`tests/test_properties.py` p4, p7). These found and drove the fix of an "I'm forty" false positive.
+  - Open: not yet run against live STT.
 - [~] **T3.2 Failure-mode tests.** Inject detector timeout, recognizer failure, worker disconnect, and queue overflow; assert each causes a hold (with discard-and-resume), never a bypass. (AC-4)
   - Done: queue overflow and timeout (R4, R5), worker disconnect (D, E2E crash test), budget/time exhaustion (S4, S5).
   - Open: recognizer failure (unexpected provider close) is implemented as fail-closed but has no dedicated test.
@@ -78,7 +79,8 @@
 - [x] **A1 Operator presence.** Token route refuses when no worker is present; worker heartbeat; "Operator unavailable" instead of endless ringing (`CHECKPOINT-live-connect-fix.md`).
 - [x] **A2 Shared, persistent usage budget + test window.** One limiter per process, persisted across restarts; exhaustion stops active streams (S3–S5).
 - [x] **A3 Audio playback diagnostics.** Test tone, ringtone, playback unlock, output picker, tone-test mode; author confirmed all three audible (`CHECKPOINT-audio-playback.md`).
-- [~] **A4 Property-based tests.** Generated identifiers, chunk splits, pauses, and harmless numbers against the detector and pipeline (in progress).
+- [x] **A4 Property-based tests.** `tests/test_properties.py` (Hypothesis 6.170.15, 8 properties × 300 examples) against the detector and pipeline. The first run failed 6 of 8 and found three detector bugs: joined digit groups ("555-0100") never flagged (a silent leak), email local parts losing their first token, and "I'm forty" masked as a name. All fixed; 8/8 now pass. Evidence: `docs/evidence/pbt-run-1-before-fixes.txt`, `pbt-run-2-after-fixes.txt`. Included in the save hook via `tests/run_fast.py`.
+- [ ] **A5 Decide on slow, long numbers.** Property p5 shows recorded (not silent) prefix leaks even at the 2.5 s holdback when a slowly spoken number's first final result has fewer than 3 digits. Options: mask lone digit words until resolved (more false positives) or extend the hold while a digit run is open (more delay). Author decision.
 
 ## Notes
 

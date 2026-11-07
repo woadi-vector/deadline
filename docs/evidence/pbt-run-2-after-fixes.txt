@@ -1,0 +1,20 @@
+﻿# Property-based run 2 (2026-11-07), AFTER detector fixes (worker/detector.py). Unedited lines.
+# Command: worker\.venv\Scripts\python.exe tests\test_properties.py   exit=0
+# Hypothesis 6.170.15, 300 examples per property. Simulated STT; leak counts are a generated mix, not a real-world rate.
+
+PROPERTY-BASED (Hypothesis) - simulated STT; not real recognition
+PASS p1_phone_recall: Every generated phone number is flagged as a phone across all its tokens.
+PASS p2_email_recall: Every generated email (word, word+digits, or spelled local part) is fully flagged.
+PASS p3_intro_recall: 'my name is <name>' always flags the name.
+PASS p4_harmless_not_flagged: Ages, heights, pet counts, and times are never flagged (not even provisionally).
+PASS p5_pipeline_accountability: For any split, pause, delay, frame size, and holdback: any released identifier
+PASS p6_long_holdback_never_leaks: With holdback longer than the whole utterance, no identifier sample is ever
+PASS p7_harmless_audio_untouched: Harmless speech passes through the pipeline unmasked.
+PASS p8_release_order_and_flush: Released frames are contiguous from 0, never duplicated, and after the final flush
+p5: 53/300 generated cases recorded a leak (all recorded, none silent if p5 passed). Generated mix, NOT a real-world rate.
+    holdback     0 ms: 4/162 cases recorded a leak
+    holdback   100 ms: 15/26 cases recorded a leak
+    holdback   300 ms: 16/35 cases recorded a leak
+    holdback   800 ms: 11/28 cases recorded a leak
+    holdback  2500 ms: 7/49 cases recorded a leak
+8/8 properties passed (PROPERTY-BASED, simulated STT)

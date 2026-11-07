@@ -1,0 +1,15 @@
+﻿# Property-based run 1 (2026-11-07), BEFORE detector fixes. Unedited PASS/FAIL lines.
+# Command: worker\.venv\Scripts\python.exe tests\test_properties.py
+# Hypothesis 6.170.15, 300 examples per property; counterexamples are Hypothesis-shrunk.
+
+PROPERTY-BASED (Hypothesis) - simulated STT; not real recognition
+FAIL p1_phone_recall: not flagged: ['00', '0-0000']
+FAIL p2_email_recall: not fully flagged: ['cedar', '1', 'at', 'example', 'dot', 'com'] spans=[(0.25, 1.5)]
+PASS p3_intro_recall: 'my name is <name>' always flags the name.
+FAIL p4_harmless_not_flagged: false positive: ["i'm", 'forty'] -> [('intro', False)]
+FAIL p5_pipeline_accountability: silent leak of 250 samples: words=['000-0000'] splits=[] holdback=0
+FAIL p6_long_holdback_never_leaks: leak despite long holdback: ['zero', 'zero', '0-0000'] events=[]
+FAIL p7_harmless_audio_untouched: 750 harmless samples masked: ["i'm", 'twenty', 'eight']
+PASS p8_release_order_and_flush: Released frames are contiguous from 0, never duplicated, and after the final flush
+p5: 141/1108 generated cases recorded a leak (all recorded, none silent if p5 passed). Generated mix, NOT a real-world rate.
+2/8 properties passed (PROPERTY-BASED, simulated STT)
