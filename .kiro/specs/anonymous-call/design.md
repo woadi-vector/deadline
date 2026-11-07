@@ -30,11 +30,11 @@ flowchart LR
 |---|---|---|
 | Client | Next.js + TypeScript (browser) | Two LiveKit connections: publish mic to ingest, subscribe to the one permitted cleaned track in playout. Minimal warm ring/answer/hang-up UI + reconnecting state |
 | Room server | LiveKit self-hosted OSS server (local dev) | WebRTC relay and **server-side token-grant enforcement** |
-| Worker | LiveKit Agents Framework (Python — supported programmatic-participant path) | Join both rooms; ingest source tracks; buffer; STT + detect; replace spans; publish cleaned tracks; hold on failure |
-| STT | Deepgram Nova-3 streaming behind a swappable interface (disabled until credentials/cap supplied) | Streaming recognition with word-level timestamps and interim→committed results |
-| Detector | In-worker module (regex + format + intent rules) | Map recognized spans to flagged sample ranges |
+| Worker | Python, LiveKit Python RTC SDK (`livekit.rtc` / `livekit.api`) | Join both rooms; ingest source tracks; buffer; STT + detect; replace spans; publish cleaned tracks; hold on failure |
+| STT | Deepgram Nova-3 streaming over a direct WebSocket client, behind a swappable interface (disabled until credentials/cap supplied) | Streaming recognition with word-level timestamps, final results with processed intervals |
+| Detector | In-worker module (token rules) | Map recognized spans to flagged sample ranges |
 
-The worker language follows the selected SDK's supported path: the LiveKit Agents Framework is the canonical way to build a programmatic participant that taps WebRTC sessions and processes audio via `AudioStream`/`AudioSource`.
+The worker uses the LiveKit Python RTC SDK directly (`AudioStream`/`AudioSource`). The Agents framework was the original plan but isn't needed. Its Deepgram plugin only works inside an agent job (see §12).
 
 ## 3. Track isolation & permission model (FR-3, AC-2)
 
@@ -94,6 +94,11 @@ flowchart TD
 
 An identifier **crossing chunk boundaries** (AC-6) is held until the span's end is known before the covered frames release — the holdback exists for exactly this.
 
+> **As built (see §12):** the watermark is the provider-confirmed processed interval
+> (`start + duration` of each final result, including silent ones), and detection runs before
+> it advances. Partial digit prefixes are masked on release. The worker sends Finalize when
+> unchecked audio exceeds 1.5 s.
+
 ## 5. Processing watermark & release gating (FR-9)
 
 The watermark **W** is the furthest sample index for which STT has produced a **committed/final** result and the detector has run. Release rules:
@@ -111,7 +116,7 @@ Failure inputs: detector timeout, recognizer failure, worker disconnect, queue o
 - **Behind the release deadline** — if frames reach their holdback deadline before detection finalizes over them, hold them (do not release) and show a reconnecting state to the receiving caller.
 - **Max-hold watermark** — delay must not grow silently. Once held audio exceeds holdback + a fixed margin, output stalls with a visible reconnecting indicator; on recovery the backlog is dropped, not replayed as growing lag.
 - **Resume from a fresh boundary** — after recovery, discard stale buffered audio, restart the STT session, and release only audio that fully traverses the new pipeline. An unchecked backlog is never flushed to the listener.
-- **Worker disconnect** — the playout client loses the worker track, shows reconnecting, and re-subscribes only to the worker track on return (never the partner's source, which isn't in playout anyway).
+- **Worker disconnect** — callers treat the worker as alive only while its one-second heartbeat arrives. Otherwise they show reconnecting, then "Operator unavailable" after a bounded wait. They never fall back to the partner's source, which isn't in playout anyway. See §12.
 - **Mic-permission denial / network loss / hang-up** — distinct usable end states (FR-8); denial shows prompt/retry; network loss shows reconnecting and recovers; hang-up revokes permissions and releases worker resources.
 
 ## 7. Latency budget (NFR-1)
@@ -172,7 +177,7 @@ sequenceDiagram
 - **Threat model:** a caller may modify their own client (remove UI restrictions, attempt direct subscription or fake publication). Server-side token grants are the control; the client cannot forge or override them.
 - **Bypass prohibition:** no code path routes source tracks to a caller, including every error/fallback path. Covered by the failure-hold tests (AC-4).
 - **Honest limitations:** cross-call clues, contextual identification, and any identifier the detector misses are documented as known limitations — no "zero leaks" claim.
-- **Secrets:** `.env` + `.gitignore`; no keys in repo; pre-commit/CI secret guard during scaffolding.
+- **Secrets:** `.env` + `.gitignore`; no keys in repo. An automated pre-commit/CI secret guard is still open (tasks T0.2). A manual scan checked every committed file before the first commit.
 
 ## 11. References (verified during design)
 
@@ -184,3 +189,29 @@ sequenceDiagram
 - LiveKit — *Processing raw media tracks*: `AudioStream` async iterator → process → `AudioSource`/`LocalAudioTrack` publish back.
 - LiveKit — *Agents Framework*: supported path for programmatic participants dispatched to rooms.
 - STT — Deepgram Nova-3 streaming (sub-300ms, word timestamps, interim→committed). Pricing/retention re-verified before any billable call.
+
+## 12. Changes since the initial design (as built, 2026-11-07)
+
+Each change came from a test failure, a verified SDK/provider fact, or the author's review.
+The checkpoint listed has the details.
+
+| Change | Why | Evidence |
+|---|---|---|
+| **Direct Deepgram WebSocket client** replaces `livekit-plugins-deepgram` | The plugin needs an agent-job HTTP context, so it could not start in this worker. It also drops empty final results and gives end-of-speech no time. | `CHECKPOINT-live-connect-fix.md`; tests S1–S5 |
+| **Release bounded by provider-confirmed processed interval** | Every final result, including silent ones, carries `start + duration`. Detection runs before the boundary advances. An endpoint releases only up to its utterance's confirmed end, never the cursor. | `CHECKPOINT-eos-correction.md`; R12, R14, S2 |
+| **Finalize when unchecked audio exceeds 1.5 s** | Keeps the checked boundary moving during long speech, so backlog doesn't reach the discard limit | `worker/bridge.py` |
+| **Provisional prefix masking + leak/miss accounting** | A pause mid-number could release the first digits. Runs of 3+ digit words are masked until resolved. Any overlap with released audio is counted (`leak:`/`miss:`, kind only). | R13, R15, R16 |
+| **Fail-closed by default** | Missing STT used to default to unredacted relay. Now only `LIVEKIT_LOCAL_TEST_RELAY=1` enables relay, and it shows a red banner. | `CHECKPOINT-phase2h.md`; R11 |
+| **One shared, persistent usage limiter + test window** | Per-caller limiters broke the aggregate budget. The window now starts at the first stream, not at worker boot. Exhaustion stops active streams. | S3–S5 |
+| **One reader per source track (keyed by SID)** | A caller present at worker start got two readers: double usage, duplicated audio | isolation H |
+| **Operator heartbeat + "Operator unavailable"** | Callers rang forever with no worker. A crashed worker lingers in the room until the server times it out. | `tools/e2e/two-browser.mjs` (6/6) |
+| **Unique caller identities** | Identical nicknames collided, and LiveKit disconnects the older participant | `client/lib/livekit.ts` |
+| **Client audio: ringback, test tone, playback unlock, output picker, diagnostics; worker tone-test mode** | "Ringing" was text-only, and blocked playback was never detected. The tone-test mode separates the playback path from the pipeline. | `CHECKPOINT-audio-playback.md`; author confirmed all three audible |
+
+### Test layers (none prove real-speech accuracy)
+- Simulated STT fixtures: `tests/test_redaction.py`
+- Mock Deepgram protocol and budget tests: `tests/test_stt_mock.py`
+- Property-based tests (generated inputs): `tests/test_properties.py`
+- Live LiveKit isolation/relay: `tests/test_isolation.py`
+- Real-browser E2E with fake media: `tools/e2e/two-browser.mjs`, `tools/e2e/audio-check.mjs`
+- Fast local suites (run by the Kiro save hook): `tests/run_fast.py`
