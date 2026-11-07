@@ -1,0 +1,21 @@
+﻿# Seeded tradeoff measurement (2026-11-07), AFTER the context-trim fix. Unedited output.
+# Command: worker\.venv\Scripts\python.exe tests\measure_prefix_tradeoff.py
+# Pre-fix, the same corpus showed open-mode escapes of 2-10/400 cases (silent; context-trim bug) - see docs/KIRO-USAGE.md.
+
+Open-prefix tradeoff on a seeded corpus (seed=20261107, 400 utterances per kind and holdback).
+Simulated STT; generated mix; NOT real-world rates; evasion not covered.
+
+mode=closed
+  holdback     0 ms | phone escaped:  83/400 cases ( 3.28% of phone audio) | ordinary masked:  25/400 cases ( 1.68% of all audio)
+  holdback   100 ms | phone escaped:  64/400 cases ( 2.06% of phone audio) | ordinary masked:  23/400 cases ( 1.68% of all audio)
+  holdback   300 ms | phone escaped:  38/400 cases ( 1.22% of phone audio) | ordinary masked:  26/400 cases ( 1.93% of all audio)
+  holdback   800 ms | phone escaped:  14/400 cases ( 0.42% of phone audio) | ordinary masked:  29/400 cases ( 2.04% of all audio)
+  holdback  2500 ms | phone escaped:   0/400 cases ( 0.00% of phone audio) | ordinary masked:  21/400 cases ( 1.66% of all audio)
+
+mode=open
+  holdback     0 ms | phone escaped:   0/400 cases ( 0.00% of phone audio) | ordinary masked: 140/400 cases ( 3.83% of all audio)
+  holdback   100 ms | phone escaped:   0/400 cases ( 0.00% of phone audio) | ordinary masked: 143/400 cases ( 3.28% of all audio)
+  holdback   300 ms | phone escaped:   0/400 cases ( 0.00% of phone audio) | ordinary masked:  95/400 cases ( 2.81% of all audio)
+  holdback   800 ms | phone escaped:   0/400 cases ( 0.00% of phone audio) | ordinary masked:  58/400 cases ( 2.56% of all audio)
+  holdback  2500 ms | phone escaped:   0/400 cases ( 0.00% of phone audio) | ordinary masked:  45/400 cases ( 2.01% of all audio)
+

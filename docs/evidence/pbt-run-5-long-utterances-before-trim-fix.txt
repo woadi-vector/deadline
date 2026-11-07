@@ -1,0 +1,29 @@
+﻿# Property-based run 5 (2026-11-07): mode=open, timing strategy widened to pauses up to 1.2 s (utterances can exceed the 8 s context window). BEFORE the context-trim fix. Unedited lines; counterexamples are Hypothesis-shrunk.
+# Command: worker\.venv\Scripts\python.exe tests\test_properties.py --mode=open
+# Hypothesis 6.170.15, 300 examples per property.
+
+PROPERTY-BASED (Hypothesis) - mode=open - simulated STT; not real recognition
+== MASKING (fails if identifying audio escapes)
+PASS m1_phone_detected
+PASS m2_email_detected
+PASS m3_intro_detected
+FAIL m4_phone_never_escapes_holdback_0ms: 250 phone samples escaped: words=['zero', '0', 'zero', 'zero', 'zero', 'one', 'one', 'one', 'one', 'one'] splits=[] delays=[0.0] holdback=0
+FAIL m4_phone_never_escapes_holdback_100ms: 250 phone samples escaped: words=['zero', '0', 'zero', 'zero', 'zero', 'one', 'one', 'one', 'one', 'one'] splits=[] delays=[0.0] holdback=100
+FAIL m4_phone_never_escapes_holdback_300ms: 250 phone samples escaped: words=['zero', '0', 'zero', 'zero', 'zero', 'one', 'one', 'one', 'one', 'one'] splits=[] delays=[0.0] holdback=300
+FAIL m4_phone_never_escapes_holdback_800ms: 250 phone samples escaped: words=['zero', '0', 'zero', 'zero', 'zero', 'one', 'one', 'one', 'one', 'one'] splits=[] delays=[0.0] holdback=800
+FAIL m4_phone_never_escapes_holdback_2500ms: 250 phone samples escaped: words=['zero', '0', 'zero', 'zero', 'zero', 'one', 'one', 'one', 'one', 'one'] splits=[] delays=[0.0] holdback=2500
+FAIL m5_long_holdback_never_escapes: escape despite long holdback: ['zero', 'zero', 'zero', 'zero', 'zero', 'zero', 'zero', 'zero', 'one', 'one', 'one', 'hello'] events=[]
+== LEAK REPORTING (instrumentation; passing does NOT mean audio was protected)
+FAIL l1_escape_is_recorded: silent escape of 750 samples: words=['zero', 'zero', 'zero', 'zero', 'zero', 'zero', 'zero', 'zero', 'zero', 'zero'] splits=[] holdback=0
+PASS l2_reports_only_real_escapes
+== FALSE POSITIVES (ordinary numbers)
+PASS f1_ordinary_numbers_not_flagged
+PASS f2_ordinary_numbers_audio_untouched
+== INTEGRITY
+PASS i1_release_order_and_flush
+summary:
+  MASKING:         3/9 passed  KNOWN FAILURES: m4_phone_never_escapes_holdback_0ms, m4_phone_never_escapes_holdback_100ms, m4_phone_never_escapes_holdback_300ms, m4_phone_never_escapes_holdback_800ms, m4_phone_never_escapes_holdback_2500ms, m5_long_holdback_never_escapes
+  LEAK:            1/2 passed  KNOWN FAILURES: l1_escape_is_recorded
+  FALSE:           2/2 passed
+  INTEGRITY:       1/1 passed
+7/14 properties passed (PROPERTY-BASED, mode=open, simulated STT)

@@ -88,12 +88,18 @@ def _is_digitish(s: str) -> bool:
 
 
 class Detector:
-    def __init__(self, min_digits: int = 7, potential_min: int = 3):
+    def __init__(self, min_digits: int = 7, potential_min: int = 3, mask_open_prefixes: bool = True):
         self.min_digits = min_digits
-        # Item 4: runs of digit-words >= potential_min but < min_digits are "potential"
-        # prefixes — they might become a phone number. The pipeline masks audio
-        # overlapping a provisional prefix rather than releasing it unchanged.
+        # Runs of digit-words >= potential_min but < min_digits are "potential" prefixes:
+        # they might become a phone number. The pipeline masks audio overlapping a
+        # provisional prefix rather than releasing it unchanged.
         self.potential_min = potential_min
+        # Experiment (2026-11-07): a digit run that ends at the newest committed word is
+        # UNRESOLVED (the next result may extend it), so it is masked at any length until a
+        # following non-digit word closes it. This costs false positives when a result
+        # boundary falls right after an ordinary number. It does not protect against
+        # arbitrary pauses or deliberate evasion (e.g. filler words between digits).
+        self.mask_open_prefixes = mask_open_prefixes
 
     def detect(self, words: list[Word]) -> list[FlaggedSpan]:
         spans: list[FlaggedSpan] = []
@@ -112,10 +118,11 @@ class Detector:
                 while j < len(words) and _digit_count(words[j]) > 0:
                     total += _digit_count(words[j])
                     j += 1
+                open_run = j == len(words)  # ends at the newest committed word: may still grow
                 if total >= self.min_digits:
                     spans.append(FlaggedSpan(words[i].start, words[j - 1].end, "phone"))
-                elif total >= self.potential_min:
-                    # Item 4: potential prefix — mask on release, don't release unchanged
+                elif total >= self.potential_min or (self.mask_open_prefixes and open_run):
+                    # potential prefix: mask on release, don't release unchanged
                     spans.append(FlaggedSpan(words[i].start, words[j - 1].end, "phone", potential=True))
                 i = j
             else:

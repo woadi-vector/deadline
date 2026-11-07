@@ -1,0 +1,29 @@
+﻿# Property-based run 6 (2026-11-07): mode=open, widened timing strategy, AFTER the context-trim fix (worker/redaction.py). Unedited lines; counterexamples are Hypothesis-shrunk.
+# Command: worker\.venv\Scripts\python.exe tests\test_properties.py --mode=open
+# Hypothesis 6.170.15, 300 examples per property. A PASS means no counterexample was found, not that none exists.
+
+PROPERTY-BASED (Hypothesis) - mode=open - simulated STT; not real recognition
+== MASKING (fails if identifying audio escapes)
+PASS m1_phone_detected
+PASS m2_email_detected
+PASS m3_intro_detected
+PASS m4_phone_never_escapes_holdback_0ms
+PASS m4_phone_never_escapes_holdback_100ms
+PASS m4_phone_never_escapes_holdback_300ms
+PASS m4_phone_never_escapes_holdback_800ms
+PASS m4_phone_never_escapes_holdback_2500ms
+PASS m5_long_holdback_never_escapes
+== LEAK REPORTING (instrumentation; passing does NOT mean audio was protected)
+PASS l1_escape_is_recorded
+PASS l2_reports_only_real_escapes
+== FALSE POSITIVES (ordinary numbers)
+PASS f1_ordinary_numbers_not_flagged
+PASS f2_ordinary_numbers_audio_untouched
+== INTEGRITY
+PASS i1_release_order_and_flush
+summary:
+  MASKING:         9/9 passed
+  LEAK:            2/2 passed
+  FALSE:           2/2 passed
+  INTEGRITY:       1/1 passed
+14/14 properties passed (PROPERTY-BASED, mode=open, simulated STT)

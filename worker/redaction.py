@@ -35,12 +35,14 @@ import logging
 from typing import Optional
 
 from audio import telephone_static
-from detector import Detector
+from detector import Detector, _digit_count
 from stt import Word, STTResult
 
 log = logging.getLogger("redaction")
 
 _CONTEXT_WINDOW_SEC = 8.0
+# How long to remember which released audio went out unmasked (> context window).
+_UNMASKED_HISTORY_SEC = 20.0
 
 
 class RedactionPipeline:
@@ -71,6 +73,8 @@ class RedactionPipeline:
         self._provisional_flags: list[tuple[int, int]] = []  # potential prefixes (recomputed)
         self._released_frontier = 0
         self._confirmed_boundary = 0   # provider-confirmed release point (EOS)
+        self._unmasked: list[tuple[int, int]] = []  # released ranges that went out unmasked
+        self.masked_samples = 0  # diagnostics: count only, no content
         self._word_ctx: list[Word] = []
         self.events: list[str] = []
 
@@ -79,8 +83,18 @@ class RedactionPipeline:
         return len(pcm) // 2
 
     def _trim_context(self, latest_end_sec: float) -> None:
+        """Drop words older than the window, but never cut into a digit run that reaches
+        the retained context: a number spoken slowly over many seconds must still be seen
+        whole by later detection."""
         cutoff = latest_end_sec - _CONTEXT_WINDOW_SEC
-        self._word_ctx = [w for w in self._word_ctx if w.end >= cutoff]
+        keep = 0
+        while keep < len(self._word_ctx) and self._word_ctx[keep].end < cutoff:
+            keep += 1
+        while 0 < keep < len(self._word_ctx) and _digit_count(self._word_ctx[keep]) > 0 \
+                and _digit_count(self._word_ctx[keep - 1]) > 0:
+            keep -= 1
+        if keep:
+            self._word_ctx = self._word_ctx[keep:]
 
     # -- ingestion --------------------------------------------------------
     def push_frame(self, pcm: bytes) -> None:
@@ -122,9 +136,10 @@ class RedactionPipeline:
             return
 
         self._word_ctx.extend(result.words)
-        self._trim_context(end_sec)
 
-        # Detection runs BEFORE the boundary advances.
+        # Detection runs BEFORE the boundary advances, over the full context including
+        # every word of this result. (Trimming first silently dropped the start of a number
+        # in results longer than the window; found by tests/measure_prefix_tradeoff.py.)
         # Recompute provisional flags (potential prefixes) on each commit.
         self._provisional_flags.clear()
 
@@ -136,20 +151,22 @@ class RedactionPipeline:
             abs_span = (s, e)
 
             if getattr(span, "potential", False):
-                # Item 4: potential prefix — mask on release but don't store permanently
+                # Unresolved/partial prefix: mask on release but don't store permanently
                 self._provisional_flags.append(abs_span)
             elif abs_span not in self._flags:
-                # Item 5: leak detection — count any overlap with released audio
-                if e <= self._released_frontier:
-                    # Entire span already released — can't undo; record miss
-                    self.events.append(f"miss:{span.kind}")
-                elif s < self._released_frontier:
-                    # Partial overlap — prefix leaked; record leak AND flag the
-                    # remaining portion so the suffix is still redacted
-                    self.events.append(f"leak:{span.kind}")
+                # Leak accounting counts only audio that actually went out UNMASKED.
+                # Released audio that a provisional prefix already masked is not a leak.
+                escaped = self._unmasked_overlap(s, e)
+                if escaped > 0 and e <= self._released_frontier:
+                    self.events.append(f"miss:{span.kind}")   # whole span already out
+                elif escaped > 0:
+                    self.events.append(f"leak:{span.kind}")   # part escaped; mask the rest
                     self._flags.append(abs_span)
-                else:
+                elif e > self._released_frontier:
                     self._flags.append(abs_span)
+
+        # Trim old context only after detection, and never into an open digit run.
+        self._trim_context(end_sec)
 
         # Only now advance the checked boundary.
         if w_end > self._watermark:
@@ -172,26 +189,51 @@ class RedactionPipeline:
             if end > limit:
                 break
             self._buf.popleft()
-            cleaned = self._replace(pcm, start, end)
+            cleaned, masked = self._replace(pcm, start, end)
+            self._record_unmasked(start, end, masked)
+            self.masked_samples += sum(b - a for a, b in masked)
             out.append((start, cleaned))
             if end > self._released_frontier:
                 self._released_frontier = end
         return out
 
-    def _replace(self, pcm: bytes, start: int, end: int) -> bytes:
-        """Overwrite flagged and provisional spans with telephone-band static."""
-        all_flags = self._flags + self._provisional_flags
-        if not all_flags:
-            return pcm
+    def _replace(self, pcm: bytes, start: int, end: int) -> tuple[bytes, list[tuple[int, int]]]:
+        """Overwrite flagged and provisional spans with telephone-band static.
+        Returns the cleaned PCM and the merged masked ranges (absolute samples)."""
+        ranges = sorted(
+            (max(s, start), min(e, end))
+            for (s, e) in self._flags + self._provisional_flags
+            if min(e, end) > max(s, start)
+        )
+        if not ranges:
+            return pcm, []
+        merged: list[tuple[int, int]] = []
+        for a, b in ranges:
+            if merged and a <= merged[-1][1]:
+                merged[-1] = (merged[-1][0], max(merged[-1][1], b))
+            else:
+                merged.append((a, b))
         arr = bytearray(pcm)
-        for (s, e) in all_flags:
-            a = max(s, start)
-            b = min(e, end)
-            if b <= a:
-                continue
-            seg = telephone_static(b - a, self.sr, self.static_seed)
-            arr[(a - start) * 2:(b - start) * 2] = seg
-        return bytes(arr)
+        for a, b in merged:
+            arr[(a - start) * 2:(b - start) * 2] = telephone_static(b - a, self.sr, self.static_seed)
+        return bytes(arr), merged
+
+    def _record_unmasked(self, start: int, end: int, masked: list[tuple[int, int]]) -> None:
+        """Remember released audio that went out unmasked (for honest leak accounting)."""
+        pos = start
+        for a, b in masked + [(end, end)]:
+            if a > pos:
+                if self._unmasked and self._unmasked[-1][1] == pos:
+                    self._unmasked[-1] = (self._unmasked[-1][0], a)
+                else:
+                    self._unmasked.append((pos, a))
+            pos = max(pos, b)
+        horizon = self._cursor - int(_UNMASKED_HISTORY_SEC * self.sr)
+        while self._unmasked and self._unmasked[0][1] < horizon:
+            self._unmasked.pop(0)
+
+    def _unmasked_overlap(self, s: int, e: int) -> int:
+        return sum(max(0, min(b, e) - max(a, s)) for a, b in self._unmasked)
 
     # -- failure ----------------------------------------------------------
     def check_failure(self) -> Optional[str]:
@@ -200,6 +242,7 @@ class RedactionPipeline:
             self._buf.clear()
             self._flags.clear()
             self._provisional_flags.clear()
+            self._unmasked.clear()
             self._word_ctx.clear()
             self._confirmed_boundary = 0
             self._origin = self._cursor

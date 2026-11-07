@@ -1,0 +1,22 @@
+# Seeded tradeoff measurement (2026-11-07), BEFORE the context-trim fix.
+# Copied verbatim from the console output of the first run (it was not written to a file at
+# the time). Command: worker\.venv\Scripts\python.exe tests\measure_prefix_tradeoff.py
+# The open-mode escapes below were SILENT (no leak:/miss: event): words older than the 8 s
+# context window were trimmed before detection, so a long number's first digits were never
+# flagged. Example escaping case (open mode, 2500 ms holdback, no result splits):
+#   tokens=['four','two','eight','niner','zero','two','four','eight','five'] escaped=1307 events=[]
+
+Open-prefix tradeoff on a seeded corpus (seed=20261107, 400 utterances per kind and holdback).
+Simulated STT; generated mix; NOT real-world rates; evasion not covered.
+mode=closed
+  holdback     0 ms | phone escaped:  84/400 cases ( 3.38% of phone audio) | ordinary masked:  25/400 cases ( 1.68% of all audio)
+  holdback   100 ms | phone escaped:  66/400 cases ( 2.29% of phone audio) | ordinary masked:  23/400 cases ( 1.68% of all audio)
+  holdback   300 ms | phone escaped:  40/400 cases ( 1.31% of phone audio) | ordinary masked:  26/400 cases ( 1.93% of all audio)
+  holdback   800 ms | phone escaped:  20/400 cases ( 0.89% of phone audio) | ordinary masked:  29/400 cases ( 2.04% of all audio)
+  holdback  2500 ms | phone escaped:  10/400 cases ( 0.86% of phone audio) | ordinary masked:  21/400 cases ( 1.66% of all audio)
+mode=open
+  holdback     0 ms | phone escaped:   3/400 cases ( 0.10% of phone audio) | ordinary masked: 140/400 cases ( 3.83% of all audio)
+  holdback   100 ms | phone escaped:   3/400 cases ( 0.23% of phone audio) | ordinary masked: 143/400 cases ( 3.28% of all audio)
+  holdback   300 ms | phone escaped:   2/400 cases ( 0.09% of phone audio) | ordinary masked:  95/400 cases ( 2.81% of all audio)
+  holdback   800 ms | phone escaped:   6/400 cases ( 0.47% of phone audio) | ordinary masked:  58/400 cases ( 2.56% of all audio)
+  holdback  2500 ms | phone escaped:  10/400 cases ( 0.86% of phone audio) | ordinary masked:  45/400 cases ( 2.01% of all audio)
