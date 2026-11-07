@@ -2,7 +2,14 @@
 
 A two-person anonymous phone call where the **only** audio either caller hears is server-filtered. This repository contains the first milestone: a technical test for two consenting adult testers in two browsers. It is **not** a production product.
 
-> Provenance: the concept brief (`DeadLine-Kiro-Start.md`, dated Oct 30 2026) is prior planning. No application code existed in this workspace before the build window. Spec lives in `.kiro/specs/anonymous-call/`.
+> Built in Kiro IDE on Windows. Concept work started in ChatGPT before the build moved into Kiro. Spec lives in `.kiro/specs/anonymous-call/`; Kiro feature evidence is in `docs/KIRO-USAGE.md`.
+
+## Provenance
+
+- **Prior planning, outside Kiro.** An October 27, 2026 concept document (not included in this repo) preceded the build. The build brief, `DeadLine-Kiro-Start.md`, was prepared in ChatGPT/Codex, as its own header states. It contains planning text only, no application code. It is committed unchanged.
+- **When it entered this workspace.** The brief's file timestamp is 2026-10-30 10:11:58 a.m. Pacific (17:11:58 UTC). The Kiro session was created at 17:11:39 UTC, so the brief arrived 19 seconds into the session. Kiro never edited it. When the brief itself was written isn't recorded here.
+- **Everything else was built in Kiro.** No application code existed in this workspace before the session, which began after the build window opened (9 a.m. Pacific, Oct 30). The first Kiro output, the spec files, appears at 10:15 a.m. Pacific.
+- **Version control** started on 2026-11-07. The first commit is labelled as a snapshot of earlier work, not a reconstructed history.
 
 ## What this milestone proves
 

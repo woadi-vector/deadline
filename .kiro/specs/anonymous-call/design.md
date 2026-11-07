@@ -207,11 +207,17 @@ The checkpoint listed has the details.
 | **Operator heartbeat + "Operator unavailable"** | Callers rang forever with no worker. A crashed worker lingers in the room until the server times it out. | `tools/e2e/two-browser.mjs` (6/6) |
 | **Unique caller identities** | Identical nicknames collided, and LiveKit disconnects the older participant | `client/lib/livekit.ts` |
 | **Client audio: ringback, test tone, playback unlock, output picker, diagnostics; worker tone-test mode** | "Ringing" was text-only, and blocked playback was never detected. The tone-test mode separates the playback path from the pipeline. | `CHECKPOINT-audio-playback.md`; author confirmed all three audible |
+| **Open-prefix masking (experiment, default on)** | A number whose first final result ended on fewer than 3 digits could be released before the rest arrived. A digit run ending at the newest committed word is now masked until resolved. Chosen over a longer holdback (delay) and masking all lone digits (more false positives). More ordinary numbers get masked; not a guarantee against pauses or evasion. | `CHECKPOINT-prefix-and-diagnostics.md`; property groups; `tests/measure_prefix_tradeoff.py` |
+| **Leak accounting from audio actually released unmasked** | The frontier-based rule reported leaks for audio a provisional mask had already covered | l1, l2 |
+| **Detect before trimming detector context** | Trimming the 8 s context first could cut a digit run in a long final result, which was then released unmasked and unrecorded (a silent escape) | run 5 → run 6 |
+| **Stage diagnostics (client + worker)** | The live run gave no way to tell where speech stopped. The panel and the content-free worker stats now name the stage. | `tools/e2e/diag-check.mjs` (14/14, mock) |
+| **Heartbeat `unredacted` flag** | The mock STT recognizes nothing, so it effectively relays unredacted audio. Callers now see the red relay banner in that mode as well as in auto-commit. | diag-check banner checks |
 
 ### Test layers (none prove real-speech accuracy)
 - Simulated STT fixtures: `tests/test_redaction.py`
 - Mock Deepgram protocol and budget tests: `tests/test_stt_mock.py`
 - Property-based tests (generated inputs): `tests/test_properties.py`
 - Live LiveKit isolation/relay: `tests/test_isolation.py`
-- Real-browser E2E with fake media: `tools/e2e/two-browser.mjs`, `tools/e2e/audio-check.mjs`
+- Seeded tradeoff measurement (generated corpus): `tests/measure_prefix_tradeoff.py`
+- Real-browser E2E with fake media: `tools/e2e/two-browser.mjs`, `tools/e2e/audio-check.mjs`, `tools/e2e/diag-check.mjs`
 - Fast local suites (run by the Kiro save hook): `tests/run_fast.py`

@@ -56,9 +56,10 @@
   - Open: not yet run against live STT.
 - [~] **T3.2 Failure-mode tests.** Inject detector timeout, recognizer failure, worker disconnect, and queue overflow; assert each causes a hold (with discard-and-resume), never a bypass. (AC-4)
   - Done: queue overflow and timeout (R4, R5), worker disconnect (D, E2E crash test), budget/time exhaustion (S4, S5).
+  - Done (2026-11-07): mock STT is treated as unredacted (heartbeat flag + red banner) rather than as a working redaction path.
   - Open: recognizer failure (unexpected provider close) is implemented as fail-closed but has no dedicated test.
 - [x] **T3.3 Detector regression test command + hook.** Land a real, runnable regression test command for the detector. **Only after it exists**, add a Kiro hook that runs detector regression tests. (C-6)
-  - Done: `tests/run_fast.py`; `.kiro/hooks/worker-fast-tests-on-save.json`. Command verified; first observed editor-save trigger pending.
+  - Done: `tests/run_fast.py`; `.kiro/hooks/worker-fast-tests-on-save.json`. Each firing is logged to `.kiro/hook-runs.log`; observed firing on agent edits of `worker/bridge.py`. A firing on the author's own editor save has not been observed yet.
 - [x] **T3.4 Track-isolation re-test after redaction.** Re-run the T1.4 attack test with the full redaction pipeline in place. (AC-1, AC-2)
   - Done: isolation suite re-run after every pipeline change (10/10). Relay tests use explicit auto-commit; isolation does not depend on the STT mode.
 
@@ -79,8 +80,13 @@
 - [x] **A1 Operator presence.** Token route refuses when no worker is present; worker heartbeat; "Operator unavailable" instead of endless ringing (`CHECKPOINT-live-connect-fix.md`).
 - [x] **A2 Shared, persistent usage budget + test window.** One limiter per process, persisted across restarts; exhaustion stops active streams (S3–S5).
 - [x] **A3 Audio playback diagnostics.** Test tone, ringtone, playback unlock, output picker, tone-test mode; author confirmed all three audible (`CHECKPOINT-audio-playback.md`).
-- [x] **A4 Property-based tests.** `tests/test_properties.py` (Hypothesis 6.170.15, 8 properties × 300 examples) against the detector and pipeline. The first run failed 6 of 8 and found three detector bugs: joined digit groups ("555-0100") never flagged (a silent leak), email local parts losing their first token, and "I'm forty" masked as a name. All fixed; 8/8 now pass. Evidence: `docs/evidence/pbt-run-1-before-fixes.txt`, `pbt-run-2-after-fixes.txt`. Included in the save hook via `tests/run_fast.py`.
-- [ ] **A5 Decide on slow, long numbers.** Property p5 shows recorded (not silent) prefix leaks even at the 2.5 s holdback when a slowly spoken number's first final result has fewer than 3 digits. Options: mask lone digit words until resolved (more false positives) or extend the hold while a digit run is open (more delay). Author decision.
+- [x] **A4 Property-based tests.** `tests/test_properties.py` (Hypothesis 6.170.15) against the detector and pipeline. The first run (8 properties) failed 6 of 8 and found three detector bugs: joined digit groups ("555-0100") never flagged (a silent leak), email local parts losing their first token, and "I'm forty" masked as a name. All fixed; 8/8 passed. Evidence: `docs/evidence/pbt-run-1-before-fixes.txt`, `pbt-run-2-after-fixes.txt`. Included in the save hook via `tests/run_fast.py`.
+  - Regrouped (2026-11-07) into 14 properties: MASKING (fails if identifying audio escapes), LEAK REPORTING (passes only if an escape is correctly recorded), FALSE POSITIVES, INTEGRITY; `--mode=open|closed`. Runs 3–6 saved separately (`CHECKPOINT-prefix-and-diagnostics.md`). Closed mode: known masking failures m4 at 0–800 ms holdback. Open mode: 14/14.
+  - Found a silent context-trim escape on long final results (run 5); fixed.
+- [~] **A5 Decide on slow, long numbers.** Experiment implemented: unresolved digit prefixes are masked before release (`mask_open_prefixes=True`, default); the holdback is unchanged. Seeded measurement (400 cases per holdback): phone escapes are 0/400 in open mode at every holdback, versus 14–83/400 in closed mode at 0–800 ms (0/400 for both at 2.5 s). The cost: at 2.5 s, open mode masks 45/400 ordinary-number utterances versus 21/400 in closed mode. Simulated STT; not a guarantee against pauses or evasion.
+  - Note: at 2.5 s, closed mode also escapes 0/400 in this corpus, so open mode's benefit appears only at shorter holdbacks or longer pauses than generated. The run-2 "leaks at 2.5 s" don't reproduce under the corrected accounting and current generator; which change explains it hasn't been isolated.
+  - Open: author to accept or decline the false-positive cost (most relevant if the holdback is to be reduced).
+- [x] **A6 Listening-test diagnostics.** Client panel: mic level, packets sent/s, bytes received/s, element state, and "Sending/Hearing" verdicts naming the first stopped stage. Worker: content-free 5 s stats per caller (in/released dBFS, masked %, to_listener, undelivered, STT finals/words, discards). Mock STT and auto-commit modes report `unredacted` in the heartbeat and show the red relay banner. Verified: `tools/e2e/diag-check.mjs` 14/14 (fake mic, mock STT; signal, not audibility).
 
 ## Notes
 
