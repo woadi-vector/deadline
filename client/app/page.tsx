@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Room, RoomEvent, Track } from "livekit-client";
+import { LocalAudioTrack, RemoteAudioTrack, Room, RoomEvent, Track } from "livekit-client";
 
 import {
   contextState,
@@ -12,6 +12,7 @@ import {
   setToneSink,
   startRinging,
   stopRinging,
+  trackLevelMeter,
 } from "@/lib/phoneAudio";
 
 type Status =
@@ -37,6 +38,12 @@ type RemoteDiag = {
   blocked: boolean;
   level: number;
   lastPlayError: string | null;
+  // capture/upload side (this window's microphone)
+  mic: string;
+  micLevel: number;
+  sentPerSec: number | null;
+  // download side (the line, carrying the other caller)
+  recvPerSec: number | null;
 };
 
 const EMPTY_DIAG: RemoteDiag = {
@@ -46,7 +53,32 @@ const EMPTY_DIAG: RemoteDiag = {
   blocked: false,
   level: 0,
   lastPlayError: null,
+  mic: "off",
+  micLevel: 0,
+  sentPerSec: null,
+  recvPerSec: null,
 };
+
+const SILENT = 0.003; // RMS below this is treated as silence
+
+/** First stage where sound stops, for this window. Signal only, not audibility. */
+function stageVerdict(d: RemoteDiag): { mic: string; line: string } {
+  let mic: string;
+  if (d.mic !== "live") mic = `Your mic isn't capturing (${d.mic}).`;
+  else if (d.micLevel < SILENT) mic = "Your mic is on but silent. Speak, or check the input device.";
+  else if (d.sentPerSec === 0) mic = "Your mic hears you, but nothing is being sent.";
+  else if (d.sentPerSec === null) mic = "Your mic hears you; send stats not available yet.";
+  else mic = "Your mic hears you and audio is being sent.";
+
+  let line: string;
+  if (!d.track) line = "No call track from the line yet.";
+  else if (d.recvPerSec === 0) line = "Nothing is arriving from the line.";
+  else if (d.level < SILENT) line = "The line is arriving but silent (held, or the other caller is quiet).";
+  else if (d.blocked) line = "Sound is arriving but the browser is blocking playback.";
+  else if (!d.advancing) line = "Sound is arriving but isn't playing.";
+  else line = "Sound is arriving and playing.";
+  return { mic, line };
+}
 
 const pct = (v: number) => `${Math.min(100, Math.round(v * 300))}%`;
 
@@ -72,6 +104,9 @@ export default function Home() {
   const tickRef = useRef<number | null>(null);
   const hangingUpRef = useRef(false);
   const remoteMeterRef = useRef<(() => number) | null>(null);
+  const micMeterRef = useRef<(() => number) | null>(null);
+  const micTrackRef = useRef<LocalAudioTrack | null>(null);
+  const remoteTrackRef = useRef<{ getReceiverStats?: RemoteAudioTrack["getReceiverStats"] } | null>(null);
   const lastPlayErrorRef = useRef<string | null>(null);
 
   // call timer
@@ -92,31 +127,77 @@ export default function Home() {
     return () => stopRinging();
   }, [status, ringerOn]);
 
-  // Remote playback diagnostics, sampled while a call is up.
+  // Stage-by-stage diagnostics, sampled while a call is up: mic capture -> sending ->
+  // receiving -> incoming level -> element playback. Signal only, never audio content.
   useEffect(() => {
     if (status === "idle" || status === "ended" || status === "unavailable") return;
     let peak = 0;
+    let micPeak = 0;
     let lastTime = -1;
     let n = 0;
+    let lastSent: number | null = null;
+    let lastRecv: number | null = null;
+    let lastStatsAt = performance.now();
     const id = window.setInterval(() => {
       const el = audioRef.current;
-      const level = remoteMeterRef.current ? remoteMeterRef.current() : 0;
-      peak = Math.max(peak * 0.9, level);
+      // Sample every 50 ms and keep the peak over each one-second window, so short or
+      // intermittent sounds (speech with gaps, a beep) aren't missed between samples.
+      peak = Math.max(peak, remoteMeterRef.current ? remoteMeterRef.current() : 0);
+      micPeak = Math.max(micPeak, micMeterRef.current ? micMeterRef.current() : 0);
       n += 1;
-      if (n % 4 !== 0) return; // update the panel about once a second
+      if (n % 20 !== 0) return; // update the panel once a second
+      const windowPeak = peak;
+      const windowMicPeak = micPeak;
+      peak = 0;
+      micPeak = 0;
       const ct = el ? el.currentTime : 0;
       const advancing = !!el && !el.paused && ct > lastTime + 0.2;
       lastTime = ct;
       setCtxState(contextState());
-      setDiag({
-        track: !!(el && el.srcObject),
-        element: !el?.srcObject ? "no track" : el.paused ? "paused" : "playing",
-        advancing,
-        blocked: !!playoutRef.current && !playoutRef.current.canPlaybackAudio,
-        level: peak,
-        lastPlayError: lastPlayErrorRef.current,
-      });
-    }, 250);
+
+      const micTrack = micTrackRef.current;
+      const mst = micTrack?.mediaStreamTrack;
+      const mic = !micTrack || !mst ? "off" : mst.readyState === "ended" ? "ended"
+        : micTrack.isMuted || !mst.enabled || mst.muted ? "muted" : "live";
+      const now = performance.now();
+      const secs = Math.max(0.25, (now - lastStatsAt) / 1000);
+      lastStatsAt = now;
+      void (async () => {
+        let sentPerSec: number | null = null;
+        let recvPerSec: number | null = null;
+        try {
+          const s = await micTrack?.getSenderStats();
+          if (s?.packetsSent !== undefined) {
+            if (lastSent !== null) sentPerSec = Math.max(0, (s.packetsSent - lastSent) / secs);
+            lastSent = s.packetsSent;
+          }
+        } catch {
+          /* stats unavailable */
+        }
+        try {
+          // This SDK's receiver stats report bytesReceived (not packetsReceived).
+          const r = await remoteTrackRef.current?.getReceiverStats?.();
+          if (r?.bytesReceived !== undefined) {
+            if (lastRecv !== null) recvPerSec = Math.max(0, (r.bytesReceived - lastRecv) / secs);
+            lastRecv = r.bytesReceived;
+          }
+        } catch {
+          /* stats unavailable */
+        }
+        setDiag({
+          track: !!(el && el.srcObject),
+          element: !el?.srcObject ? "no track" : el.paused ? "paused" : "playing",
+          advancing,
+          blocked: !!playoutRef.current && !playoutRef.current.canPlaybackAudio,
+          level: windowPeak,
+          lastPlayError: lastPlayErrorRef.current,
+          mic,
+          micLevel: windowMicPeak,
+          sentPerSec,
+          recvPerSec,
+        });
+      })();
+    }, 50);
     return () => window.clearInterval(id);
   }, [status]);
 
@@ -132,7 +213,17 @@ export default function Home() {
 
   // Read-only hook for local diagnostics/E2E: levels and states only, no audio data.
   useEffect(() => {
-    (window as unknown as { __deadlineAudio?: object }).__deadlineAudio = { outputLevel, contextState };
+    (window as unknown as { __deadlineAudio?: object }).__deadlineAudio = {
+      outputLevel,
+      contextState,
+      // Transport stats only (packet counters), never audio data.
+      receiverStats: async () => {
+        const r = remoteTrackRef.current;
+        if (!r) return { track: false };
+        const s = await r.getReceiverStats?.();
+        return { track: true, hasFn: typeof r.getReceiverStats === "function", stats: s ?? null };
+      },
+    };
   }, []);
 
   useEffect(() => {
@@ -184,6 +275,9 @@ export default function Home() {
       tickRef.current = null;
     }
     remoteMeterRef.current = null;
+    micMeterRef.current = null;
+    micTrackRef.current = null;
+    remoteTrackRef.current = null;
     const rooms = [playoutRef.current, ingestRef.current];
     playoutRef.current = null;
     ingestRef.current = null;
@@ -320,6 +414,11 @@ export default function Home() {
           },
         );
       }
+      // Duck-typed: the subscribed track object isn't reliably an instanceof the exported class.
+      remoteTrackRef.current =
+        typeof (track as unknown as Partial<RemoteAudioTrack>).getReceiverStats === "function"
+          ? (track as RemoteAudioTrack)
+          : null;
       try {
         remoteMeterRef.current = remoteLevelMeter(track.mediaStreamTrack);
       } catch {
@@ -332,14 +431,22 @@ export default function Home() {
     playout.on(RoomEvent.TrackUnsubscribed, () => {
       ownTrackLive = false;
       remoteMeterRef.current = null;
+      remoteTrackRef.current = null;
       evaluate();
     });
     playout.on(RoomEvent.AudioPlaybackStatusChanged, () => {
       setDiag((d) => ({ ...d, blocked: !playout.canPlaybackAudio }));
     });
-    playout.on(RoomEvent.DataReceived, (_payload, participant, _kind, topic) => {
+    playout.on(RoomEvent.DataReceived, (payload, participant, _kind, topic) => {
       if (topic === "operator" && participant?.identity === operatorIdentity) {
         lastHeartbeat = Date.now();
+        try {
+          // The worker flags when audio is effectively unredacted (relay mode or mock STT).
+          const hb = JSON.parse(new TextDecoder().decode(payload)) as { unredacted?: boolean };
+          if (hb.unredacted) setRelayTest(true);
+        } catch {
+          /* older worker: plain heartbeat */
+        }
         evaluate();
       }
     });
@@ -379,6 +486,19 @@ export default function Home() {
     }
     void refreshOutputs(); // device labels become available after mic permission
 
+    // Capture-side diagnostics: meter this window's own published microphone.
+    const micPub = ingest.localParticipant.getTrackPublication(Track.Source.Microphone);
+    const micTrack =
+      micPub?.track && typeof (micPub.track as unknown as Partial<LocalAudioTrack>).getSenderStats === "function"
+        ? (micPub.track as LocalAudioTrack)
+        : null;
+    micTrackRef.current = micTrack;
+    try {
+      micMeterRef.current = micTrack ? trackLevelMeter(micTrack.mediaStreamTrack) : null;
+    } catch {
+      micMeterRef.current = null;
+    }
+
     // Re-check liveness every second so a silent worker crash is noticed.
     tickRef.current = window.setInterval(evaluate, 1000);
     evaluate();
@@ -411,7 +531,7 @@ export default function Home() {
         <p className="techtest" role="note">Technical test — identity redaction is not implemented.</p>
         {relayTest && (
           <p className="relaybanner" role="alert">
-            ⚠ RELAY TEST — audio is unredacted (LIVEKIT_LOCAL_TEST_RELAY=1)
+            ⚠ RELAY TEST — audio is unredacted
           </p>
         )}
         {toneTest && (
@@ -514,9 +634,31 @@ export default function Home() {
             </select>
           </div>
           {!sinkSupported && <p className="audiocheck-note">This browser plays through its default output only.</p>}
+          {!onHook && (
+            <div className="audiocheck-verdict" aria-live="polite">
+              <p data-testid="verdict-mic">Sending: {stageVerdict(diag).mic}</p>
+              <p data-testid="verdict-line">Hearing: {stageVerdict(diag).line}</p>
+            </div>
+          )}
           <dl className="audiocheck-grid">
             <dt>Sound engine</dt>
             <dd data-testid="ctx-state">{ctxState}</dd>
+            <dt>Your mic</dt>
+            <dd>
+              <span data-testid="mic-state">{diag.mic}</span>{" "}
+              <span className="meter" aria-hidden="true">
+                <span style={{ width: pct(diag.micLevel) }} />
+              </span>{" "}
+              <span data-testid="mic-level">{diag.micLevel.toFixed(3)}</span>
+            </dd>
+            <dt>Sending</dt>
+            <dd data-testid="sent-rate">
+              {diag.sentPerSec === null ? "—" : `${Math.round(diag.sentPerSec)} packets/s`}
+            </dd>
+            <dt>Receiving</dt>
+            <dd data-testid="recv-rate">
+              {diag.recvPerSec === null ? "—" : `${(diag.recvPerSec / 1000).toFixed(1)} kB/s`}
+            </dd>
             <dt>Call track</dt>
             <dd data-testid="remote-element">
               {diag.element}
@@ -534,7 +676,8 @@ export default function Home() {
           </dl>
           {diag.lastPlayError && <p className="audiocheck-note">Last play error: {diag.lastPlayError}</p>}
           <p className="audiocheck-note">
-            Incoming level shows audio received from the line, not that you heard it.
+            &ldquo;Sending&rdquo; covers this window&apos;s microphone. &ldquo;Hearing&rdquo; covers the other
+            caller&apos;s audio arriving here. Levels show signal, not that you heard it.
           </p>
         </section>
 

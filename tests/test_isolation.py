@@ -536,6 +536,10 @@ async def test_h_worker_starts_after_callers(env: Env):
 
 
 async def main():
+    # Test-mode flags from a reused shell must not change what these tests exercise.
+    for k in ("REMOTE_TONE_TEST", "LIVEKIT_LOCAL_TEST_RELAY", "DEEPGRAM_URL", "DEEPGRAM_API_KEY",
+              "STT_SPENDING_CAP_USD", "USAGE_STATE_FILE"):
+        os.environ.pop(k, None)
     env = Env()
     print(f"LiveKit: {env.url}")
     for t in (test_a_ingest_isolation, test_b_playout_publish_blocked, test_c_passthrough,

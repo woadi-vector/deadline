@@ -103,9 +103,15 @@ export async function setToneSink(deviceId: string): Promise<boolean> {
 }
 
 /**
- * Level meter for a received remote track. It taps the track's MediaStream and is NOT
- * connected to the destination, so it measures what was received, not what you heard.
+ * Level meter for any audio track (your mic, or a received track). It taps the track's
+ * MediaStream and is NOT connected to the destination: it measures signal, not what you
+ * heard, and tapping your own mic never plays it back to you.
  */
+export function trackLevelMeter(track: MediaStreamTrack): () => number {
+  return remoteLevelMeter(track);
+}
+
+/** Level meter for a received remote track (see trackLevelMeter). */
 export function remoteLevelMeter(track: MediaStreamTrack): () => number {
   const c = ensureContext();
   const src = c.createMediaStreamSource(new MediaStream([track]));

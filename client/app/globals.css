@@ -278,3 +278,14 @@ body {
   height: 100%;
   background: var(--accent);
 }
+
+.audiocheck-verdict {
+  border-left: 3px solid var(--accent);
+  padding: 4px 0 4px 10px;
+  margin: 6px 0 8px;
+}
+
+.audiocheck-verdict p {
+  margin: 2px 0;
+  color: var(--ink);
+}

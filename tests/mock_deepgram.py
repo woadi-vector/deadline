@@ -93,7 +93,8 @@ def make_app() -> web.Application:
     return app
 
 
-async def start_mock(port: int) -> web.AppRunner:
+async def start_mock(port: int = 0) -> web.AppRunner:
+    """Start the mock; port=0 picks a free port (read it from runner.addresses)."""
     runner = web.AppRunner(make_app())
     await runner.setup()
     await web.TCPSite(runner, "127.0.0.1", port).start()

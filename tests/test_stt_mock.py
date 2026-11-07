@@ -19,8 +19,9 @@ import mock_deepgram  # noqa: E402
 from redaction import RedactionPipeline  # noqa: E402
 from stt import DeepgramSTT, UsageLimiter  # noqa: E402
 
-PORT = 8799
-URL = f"ws://127.0.0.1:{PORT}/v1/listen"
+# Set by main() after the mock binds to a free port (port 0). A fixed port made two
+# concurrent runs (e.g. two hook firings) collide and fail spuriously.
+URL = ""
 SR = 48000
 FRAME = SR // 100  # 10 ms
 SILENCE = b"\x00\x00" * FRAME
@@ -152,7 +153,10 @@ async def s5_wall_clock_window():
 
 async def main():
     print("MOCK Deepgram tests - no external calls; no recognition is measured\n")
-    runner = await mock_deepgram.start_mock(PORT)
+    global URL
+    runner = await mock_deepgram.start_mock(0)
+    host, port = runner.addresses[0][:2]
+    URL = f"ws://{host}:{port}/v1/listen"
     try:
         for t in (s1_mip_opt_out_every_connection, s2_silent_finals_release_audio,
                   s3_shared_budget_persists_across_restart, s4_exhaustion_stops_active_stream,

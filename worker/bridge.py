@@ -28,10 +28,12 @@ TWO-ROOM ISOLATION
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import math
 import os
 import time
+from urllib.parse import urlparse
 
 import numpy as np
 from livekit import rtc
@@ -98,6 +100,7 @@ class _ReaderStats:
         self._in_n = 0
         self._rel_sq = 0.0
         self._rel_n = 0
+        self._masked_seen = 0
         self._last_log = time.monotonic()
 
     @staticmethod
@@ -129,17 +132,23 @@ class _ReaderStats:
         else:
             self.interims += 1
 
-    def maybe_log(self, tag: str, flags: int, provisional: int, force: bool = False) -> None:
+    def maybe_log(self, tag: str, flags: int, provisional: int, masked_total: int = 0,
+                  force: bool = False) -> None:
         now = time.monotonic()
         if not force and now - self._last_log < 5.0:
             return
         self._last_log = now
+        masked = max(0, masked_total - self._masked_seen)
+        self._masked_seen = masked_total
+        masked_pct = 100.0 * masked / self._rel_n if self._rel_n else 0.0
+        # Where speech stops, in order: in (mic reached worker) -> released (passed the
+        # checked boundary) -> masked share -> to_listener (captured into a listener output).
         log.info(
-            "stats [%s]: in=%d frames (%.1f dBFS) released=%d (%.1f dBFS) to_listener=%d "
-            "undelivered=%d | stt finals=%d words=%d interim=%d eos=%d | flags=%d provisional=%d "
-            "discards=%d max_unchecked=%.1fs",
+            "stats [%s]: in=%d frames (%.1f dBFS) released=%d (%.1f dBFS, masked %.0f%%) "
+            "to_listener=%d undelivered=%d | stt finals=%d words=%d interim=%d eos=%d | "
+            "flags=%d provisional=%d discards=%d max_unchecked=%.1fs",
             tag, self.frames_in, _dbfs(self._in_sq, self._in_n), self.frames_released,
-            _dbfs(self._rel_sq, self._rel_n), self.deliveries, self.frames_undelivered,
+            _dbfs(self._rel_sq, self._rel_n), masked_pct, self.deliveries, self.frames_undelivered,
             self.finals, self.words, self.interims, self.eos, flags, provisional,
             self.discards, self.unchecked_s,
         )
@@ -190,7 +199,9 @@ class BridgeWorker:
 
         # REMOTE_TONE_TEST=1: outputs carry a generated tone; caller audio is never read or
         # relayed and no STT is opened. Verifies LiveKit -> browser -> headphones playback.
-        self.tone_test = os.environ.get("REMOTE_TONE_TEST", "").strip() == "1"
+        # Only an env-configured worker (auto_commit=None) honours the tone flag; a worker
+        # built with an explicit auto_commit (tests) never silently switches to tone mode.
+        self.tone_test = auto_commit is None and os.environ.get("REMOTE_TONE_TEST", "").strip() == "1"
         if self.tone_test:
             self.auto_commit, mode_label = False, "REMOTE TONE TEST (no caller audio relayed; no STT)"
         elif auto_commit is None:
@@ -198,6 +209,13 @@ class BridgeWorker:
         else:
             self.auto_commit = auto_commit
             mode_label = f"OVERRIDE auto_commit={auto_commit}"
+        # A local mock STT recognizes no words, so released audio is effectively unredacted.
+        dg_host = urlparse(os.environ.get("DEEPGRAM_URL", "")).hostname or ""
+        self.mock_stt = dg_host in ("127.0.0.1", "localhost", "::1")
+        self.unredacted = bool(self.auto_commit or (self.mock_stt and not self.tone_test))
+        if self.mock_stt and not self.tone_test:
+            mode_label = (f"MOCK STT at {dg_host} (local, no recognition): audio effectively "
+                          "UNREDACTED; callers see the red banner")
         log.info("STT mode: %s", mode_label)
         self.mode_label = mode_label
 
@@ -307,9 +325,13 @@ class BridgeWorker:
             await asyncio.sleep(max(0.0, t_next - time.monotonic()))
 
     async def _heartbeat(self) -> None:
+        # The heartbeat also tells callers when audio is effectively unredacted (explicit
+        # relay mode, or a local mock STT that recognizes nothing), so the page shows the red
+        # banner. It carries a flag only, never audio or transcript content.
+        payload = json.dumps({"t": "hb", "unredacted": self.unredacted}).encode()
         while not self._stopped:
             try:
-                await self.playout.local_participant.publish_data(b'{"t":"hb"}', reliable=True, topic="operator")
+                await self.playout.local_participant.publish_data(payload, reliable=True, topic="operator")
             except Exception:
                 pass
             await asyncio.sleep(1.0)
@@ -532,7 +554,7 @@ class BridgeWorker:
                     await start_stt()  # bounded retry; pipeline holds meanwhile
                 await self._release(pipe.drain(), frame, src_identity, stats)
                 self._log_events(pipe, tag)
-                stats.maybe_log(tag, len(pipe._flags), pipe.provisional_count)
+                stats.maybe_log(tag, len(pipe._flags), pipe.provisional_count, pipe.masked_samples)
         except asyncio.CancelledError:
             raise
         except Exception as e:
@@ -547,7 +569,7 @@ class BridgeWorker:
                 except Exception:
                     pass
             self._log_events(pipe, tag)
-            stats.maybe_log(tag, len(pipe._flags), pipe.provisional_count, force=True)
+            stats.maybe_log(tag, len(pipe._flags), pipe.provisional_count, pipe.masked_samples, force=True)
 
     async def _release(self, frames, template, src_identity: str, stats: "_ReaderStats | None" = None) -> None:
         for _start, cleaned in frames:
