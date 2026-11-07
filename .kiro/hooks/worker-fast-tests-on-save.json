@@ -4,12 +4,12 @@
     {
       "name": "Worker fast tests on save",
       "trigger": "PostFileSave",
-      "description": "When a worker Python file is saved, run the local-only redaction fixtures and mock-Deepgram adapter tests (no LiveKit server, no external or billable calls).",
+      "description": "When a worker Python file is saved, run the local-only redaction fixtures, mock-Deepgram adapter tests, and property-based tests (no LiveKit server, no external or billable calls). Each run appends a line to .kiro/hook-runs.log as evidence.",
       "matcher": "worker[\\\\/].*\\.py$",
       "action": {
         "type": "command",
-        "command": "worker\\.venv\\Scripts\\python.exe tests\\run_fast.py",
-        "timeout": 120
+        "command": "worker\\.venv\\Scripts\\python.exe tests\\run_fast.py --from-hook",
+        "timeout": 180
       }
     }
   ]

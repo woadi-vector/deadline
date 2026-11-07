@@ -26,6 +26,8 @@ worker/.env
 # logs
 *.log
 npm-debug.log*
+# content-free evidence that the Kiro save hook fired (time, file, pass/fail)
+!.kiro/hook-runs.log
 
 # os / editor
 .DS_Store
