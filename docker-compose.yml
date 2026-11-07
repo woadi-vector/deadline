@@ -1,0 +1,16 @@
+# Run a local self-hosted LiveKit server for development (no cloud charges).
+# Requires a `.env` file at the repo root with LIVEKIT_API_KEY / LIVEKIT_API_SECRET.
+services:
+  livekit:
+    image: livekit/livekit-server:v1.8.3
+    container_name: deadline-livekit
+    ports:
+      - "7880:7880"   # signaling (WebSocket)
+      - "7881:7881"   # RTC over TCP
+      - "50000-60000:50000-60000/udp"  # RTC over UDP
+    environment:
+      LIVEKIT_API_KEY: ${LIVEKIT_API_KEY}
+      LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET}
+    volumes:
+      - ./livekit-dev.yaml:/etc/livekit.yaml:ro
+    restart: unless-stopped

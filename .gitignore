@@ -1,0 +1,42 @@
+# dependencies
+node_modules/
+client/node_modules/
+
+# python
+worker/.venv/
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+
+# usage state (persists across restarts, gitignored)
+worker/.usage_state.json
+
+# next.js build output
+client/.next/
+client/out/
+
+# env / secrets — never commit
+.env
+.env.local
+.env.*.local
+client/.env.local
+worker/.env
+
+# logs
+*.log
+npm-debug.log*
+
+# os / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# local livekit server binary + local secret config (not committed)
+bin/
+livekit.local.yaml
+
+# local e2e artifacts
+tools/e2e/e2e.log
+tools/e2e/.worker-stopped

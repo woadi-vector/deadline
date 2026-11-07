@@ -1,0 +1,12 @@
+{
+  "name": "deadline-e2e",
+  "private": true,
+  "type": "module",
+  "description": "Two-browser end-to-end check using the installed Chrome with fake media devices.",
+  "scripts": {
+    "e2e": "node two-browser.mjs"
+  },
+  "devDependencies": {
+    "playwright-core": "1.65.0"
+  }
+}
