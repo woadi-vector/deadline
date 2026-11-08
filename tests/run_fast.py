@@ -57,9 +57,23 @@ def _find_path(obj) -> str:
     return ""
 
 
+REPO = os.path.normcase(os.path.abspath(os.path.join(HERE, "..")))
+
+
+def _repo_relative(path: str) -> str:
+    """Sanitize: log only the repo-relative path (no user name or local directory)."""
+    if not path:
+        return "unknown"
+    p = path[len("file:///"):] if path.lower().startswith("file:///") else path
+    full = os.path.normcase(os.path.abspath(p))
+    if full.startswith(REPO + os.sep):
+        return full[len(REPO) + 1:].replace("\\", "/")
+    return "outside-repo"
+
+
 def _log_hook_run(ctx: dict, ok: bool, summary: str) -> None:
     line = (f"{datetime.now().isoformat(timespec='seconds')} hook=worker-fast-tests-on-save "
-            f"file={_find_path(ctx) or 'unknown'} result={'pass' if ok else 'FAIL'} {summary}\n")
+            f"file={_repo_relative(_find_path(ctx))} result={'pass' if ok else 'FAIL'} {summary}\n")
     os.makedirs(os.path.dirname(HOOK_LOG), exist_ok=True)
     with open(HOOK_LOG, "a", encoding="utf-8") as f:
         f.write(line)

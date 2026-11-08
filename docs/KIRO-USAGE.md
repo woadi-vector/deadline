@@ -65,8 +65,18 @@ update to this file.
 - **Firing verified.** With `--from-hook`, each run appends one content-free line (time,
   file, pass/fail, failed suites) to `.kiro/hook-runs.log`. Only the hook command passes
   `--from-hook`. The logging test redirects to a temp file via `HOOK_LOG_PATH`, and `--from-hook`
-  was never run by hand against the real log, so each line comes from a hook firing. The log has 9 entries, all on saves of
-  `worker/bridge.py` made by agent edits.
+  was never run by hand against the real log, so each line comes from a hook firing. As of the second pass it has 30 entries, all
+  on saves of `worker/bridge.py`, `worker/stt.py`, and `worker/redaction.py` made by agent edits.
+- **Tracked and sanitized.** `.gitignore` excludes `*.log` but re-includes this file
+  (`!.kiro/hook-runs.log`); `git ls-files` confirms it is tracked. The logger now writes only
+  repo-relative paths. The existing entries were sanitized in place (absolute path prefix →
+  repo-relative; nothing else changed). Commit `a66213c` in history still has the absolute
+  paths, which include the local Windows user name. Removing them would mean rewriting
+  pushed history, so that's left to the author.
+- **Broken intermediate states caught.** During the second pass, 7 hook runs failed while
+  multi-step edits were half-applied (a parameter used before it was added in `stt.py`;
+  attributes referenced before they were initialized in `redaction.py`). Each cleared when the edit was
+  completed.
 - **Not yet observed:** a firing on the author's own editor save.
 - **The hook caught real flakiness.** 2 of the 9 runs failed on `test_stt_mock.py`. Two firings ran
   concurrently and collided on the mock's fixed port 8799. Fixed: the mock now binds a free port
@@ -197,9 +207,11 @@ Attribution is kept honest: "Kiro found" vs "the author caught in review; Kiro f
   plus token patterns: 0 hits. Env files, the usage counter, the server binary, and local
   configs are gitignored.
 - `DeadLine-Kiro-Start.md` (the build brief) is committed unchanged, with a provenance
-  disclosure in `README.md`. It was prepared in ChatGPT/Codex, as its header states. It arrived
-  in the workspace 19 s after the Kiro session was created, and Kiro never edited it. The
-  earlier Oct 27 concept document is not included.
+  disclosure in `README.md`. Its contents were authored in ChatGPT/Codex (header: "Prepared
+  October 30, 2026"). The file timestamps show only arrival: a copy was on the machine by
+  17:06:04 UTC (Windows Recent entry), and it was placed in the workspace at 17:11:58 UTC,
+  19 s after the session was created. They do not show when the text was written. Kiro never
+  edited it. The earlier Oct 27 concept document is not included.
 
 ## Open items before submission
 
@@ -227,3 +239,6 @@ Attribution is kept honest: "Kiro found" vs "the author caught in review; Kiro f
   spec-driven development in a Vibe/Autopilot session, per session metadata. MCP deferred by
   the author.
 - 2026-11-07: build brief committed with a README provenance disclosure.
+- 2026-11-07: hook log confirmed tracked; logger switched to repo-relative paths and existing
+  entries sanitized; 21 more firings logged (30 total). Brief provenance corrected:
+  timestamps document arrival, not authorship.

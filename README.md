@@ -6,8 +6,12 @@ A two-person anonymous phone call where the **only** audio either caller hears i
 
 ## Provenance
 
-- **Prior planning, outside Kiro.** An October 27, 2026 concept document (not included in this repo) preceded the build. The build brief, `DeadLine-Kiro-Start.md`, was prepared in ChatGPT/Codex, as its own header states. It contains planning text only, no application code. It is committed unchanged.
-- **When it entered this workspace.** The brief's file timestamp is 2026-10-30 10:11:58 a.m. Pacific (17:11:58 UTC). The Kiro session was created at 17:11:39 UTC, so the brief arrived 19 seconds into the session. Kiro never edited it. When the brief itself was written isn't recorded here.
+- **Prior planning, outside Kiro.** An October 27, 2026 concept document (not included in this repo) preceded the build. The build brief, `DeadLine-Kiro-Start.md`, was written in ChatGPT/Codex, not Kiro. Its header says "Prepared October 30, 2026". It contains planning text only, no application code. It is committed unchanged.
+- **When its contents were authored.** That happened in ChatGPT/Codex, and that conversation history is the record of authorship. Nothing in this repository or on the build machine records when the text was written, so no authoring time is claimed here beyond the header's date.
+- **What the file timestamps do show (arrival, not authorship).**
+  - A Windows "Recent files" entry for a file named `DeadLine-Kiro-Start` was first created at 10:06:04 a.m. Pacific (17:06:04 UTC) on Oct 30. A copy existed on this machine by then, at a location not recorded.
+  - The copy in this workspace was created at 10:11:58 a.m. Pacific (17:11:58 UTC), with identical created and modified times. It was placed here already finished, 19 s after the Kiro session was created (17:11:39 UTC).
+  - Kiro never edited it.
 - **Everything else was built in Kiro.** No application code existed in this workspace before the session, which began after the build window opened (9 a.m. Pacific, Oct 30). The first Kiro output, the spec files, appears at 10:15 a.m. Pacific.
 - **Version control** started on 2026-11-07. The first commit is labelled as a snapshot of earlier work, not a reconstructed history.
 
