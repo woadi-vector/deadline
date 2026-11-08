@@ -35,7 +35,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools\live\start-live-window
 ## Phase 1: does natural speech reach the listener? (~60 s)
 
 Speak ordinary sentences into the mic, without numbers or names. You should hear yourself in
-Maple about 3 s later.
+Maple shortly afterwards. (This sheet first said "about 3 s". The run measured ~0.9 s average
+worker hold; see Results.)
 
 If Maple stays silent, **stop here and don't change the detector.** Locate the first failing
 stage:
@@ -87,3 +88,37 @@ All values are fictional (555-01xx numbers are reserved for fiction; example.com
 
 One tester, one machine, scripted lines: this measures the pipeline on real recognition. It
 doesn't prove anonymity, and the numbers aren't a real-world rate.
+
+## Results: run of 2026-11-07 (window `listen-2`, used; can't be reopened)
+
+**Window:** 19:15:53 → 19:20:53 worker time. Callers were connected 19:15:41 → 19:17:37.
+
+**Usage:** total 9.842 → 11.498 min (est. $0.0758 → $0.0885 of the $1 cap). The original
+window's `session_started_at` is unchanged. Only one Deepgram stream opened (Maple's).
+
+**Phase 1, Maple → Cedar: speech reached the listener.**
+- Real Deepgram recognized 27 words on Maple's stream, and 9,935 frames were delivered to Cedar.
+- The author heard the speech in Cedar's window, and muting Maple stopped it.
+- Masked: 0% except one 5 s interval.
+
+**Phase 1, Cedar → Maple: failed before the server.**
+- Cedar (an incognito window) connected to both rooms, but the LiveKit server never logged
+  a `mediaTrack published` for Cedar in the ingest room. Maple's publication was logged.
+- So the worker never subscribed, no Deepgram stream opened for Cedar, and Maple had nothing to
+  play.
+- Cedar's local mic meter showed input. That proves capture, not sending.
+- **First failing stage: browser → LiveKit publish** (stage 1). The detector wasn't involved
+  and wasn't changed. The cause isn't determined yet. The next run should use a normal
+  window and confirm "Sending" before the scripted lines.
+
+**Delay (worker hold only; excludes network and playout):**
+- 5 s averages were 0.83–1.29 s; the max per interval was 1.6–3.1 s.
+- This is below the configured 2.5 s holdback. Audio up to a provider-confirmed end of speech
+  is released without the holdback (design §5; test R12). Only the watermark path waits the
+  2.5 s. So "holdback 2.5 s" isn't the delay a listener experiences between utterances.
+
+**Masking events:** one `mask:prefix` at 19:17:12 (masked 12% of that interval); it never
+became a complete identifier. Whether it was a false positive depends on what the author said
+then. To be confirmed.
+
+**Phases 2–3 (fictional identifiers, harmless numbers):** not reached. The window expired.
