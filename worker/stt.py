@@ -28,6 +28,14 @@ WALL-CLOCK TEST LIMIT:
   WALL_CLOCK_LIMIT_S (default 300) starts when the FIRST Deepgram stream starts, not at
   worker boot, and the start time is persisted with the usage state. Once elapsed, all
   streams stop and new ones are refused.
+
+AUTHORIZED ADDITIONAL WINDOWS (STT_TEST_WINDOW):
+  Without STT_TEST_WINDOW, the original window (session_started_at) applies, as before.
+  With STT_TEST_WINDOW=<id>, that named window applies instead. It also starts at the
+  first stream and is persisted under "windows". A used id can never be reopened; a new
+  test needs a new id, which is set only when the author authorizes it. total_minutes is
+  never reset: every window counts against the same cumulative cap, and the original
+  session_started_at is kept unchanged.
 """
 from __future__ import annotations
 
@@ -95,6 +103,7 @@ class UsageLimiter:
         rate_per_minute: float = CONSERVATIVE_RATE_PER_MIN,
         state_file: str | None = None,
         wall_clock_limit_s: float | None = None,
+        window_id: str | None = None,
     ):
         self._cap_usd = cap_usd
         self._rate = rate_per_minute
@@ -108,7 +117,10 @@ class UsageLimiter:
         )
         self._lock = threading.Lock()
         self._minutes = 0.0
-        self._session_started_at: float | None = None  # epoch seconds, persisted
+        self._session_started_at: float | None = None  # original window, persisted
+        self._windows: dict[str, float] = {}            # authorized extra windows: id -> start
+        self._window_id: str | None = (window_id if window_id is not None
+                                       else os.environ.get("STT_TEST_WINDOW") or None)
         self._unsaved_s = 0.0
         self._load_state()
 
@@ -121,8 +133,10 @@ class UsageLimiter:
                 self._minutes = float(data.get("total_minutes", 0.0))
                 started = data.get("session_started_at")
                 self._session_started_at = float(started) if started else None
-                log.info("UsageLimiter: loaded %.3f min (session started: %s)",
-                         self._minutes, "yes" if self._session_started_at else "no")
+                self._windows = {str(k): float(v) for k, v in (data.get("windows") or {}).items()}
+                log.info("UsageLimiter: loaded %.3f min (window %s started: %s)",
+                         self._minutes, self._window_id or "original",
+                         "yes" if self._active_start() else "no")
         except Exception as e:  # corrupt state must not silently reset to zero spend
             log.error("UsageLimiter: state file unreadable (%s); refusing STT", type(e).__name__)
             self._minutes = float("inf")
@@ -133,9 +147,12 @@ class UsageLimiter:
             if d:
                 os.makedirs(d, exist_ok=True)
             tmp = self._state_file + ".tmp"
+            state = {"total_minutes": self._minutes,
+                     "session_started_at": self._session_started_at}
+            if self._windows:
+                state["windows"] = self._windows
             with open(tmp, "w", encoding="utf-8") as f:
-                json.dump({"total_minutes": self._minutes,
-                           "session_started_at": self._session_started_at}, f)
+                json.dump(state, f)
             os.replace(tmp, self._state_file)
         except Exception as e:
             log.warning("UsageLimiter: could not save state (%s)", type(e).__name__)
@@ -150,24 +167,36 @@ class UsageLimiter:
         with self._lock:
             return self._minutes
 
+    def _active_start(self) -> float | None:
+        """Start time of the window that applies to this process (caller holds the lock)."""
+        if self._window_id is None:
+            return self._session_started_at
+        return self._windows.get(self._window_id)
+
     def start_session(self) -> None:
-        """Start the wall-clock test window on the first STT stream (persisted)."""
+        """Start the active wall-clock test window on the first STT stream (persisted)."""
         with self._lock:
-            if self._session_started_at is None:
-                self._session_started_at = time.time()
+            if self._active_start() is None:
+                now = time.time()
+                if self._window_id is None:
+                    self._session_started_at = now
+                else:
+                    self._windows[self._window_id] = now
                 self._save_state()
-                log.info("UsageLimiter: test window started (limit %.0fs)", self._wall_clock_limit_s)
+                log.info("UsageLimiter: test window %s started (limit %.0fs)",
+                         self._window_id or "original", self._wall_clock_limit_s)
 
     def session_elapsed_s(self) -> float:
         with self._lock:
-            return 0.0 if self._session_started_at is None else time.time() - self._session_started_at
+            started = self._active_start()
+            return 0.0 if started is None else time.time() - started
 
     def exhausted_reason(self) -> str | None:
         with self._lock:
             if self._minutes >= self.cap_minutes:
                 return "usage budget exhausted"
-            if (self._session_started_at is not None
-                    and time.time() - self._session_started_at >= self._wall_clock_limit_s):
+            started = self._active_start()
+            if started is not None and time.time() - started >= self._wall_clock_limit_s:
                 return "wall-clock test limit reached"
             return None
 
@@ -192,10 +221,12 @@ class UsageLimiter:
 
     def report(self) -> str:
         with self._lock:
-            elapsed = 0.0 if self._session_started_at is None else time.time() - self._session_started_at
+            started = self._active_start()
+            elapsed = 0.0 if started is None else time.time() - started
             return (f"{self._minutes:.3f}/{self.cap_minutes:.1f} min used "
                     f"(est. ${self._minutes * self._rate:.4f} of ${self._cap_usd:.2f} cap; "
-                    f"test window {elapsed:.0f}/{self._wall_clock_limit_s:.0f}s)")
+                    f"test window {self._window_id or 'original'} "
+                    f"{elapsed:.0f}/{self._wall_clock_limit_s:.0f}s)")
 
 
 _LIMITER: UsageLimiter | None = None

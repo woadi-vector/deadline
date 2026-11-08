@@ -151,6 +151,41 @@ async def s5_wall_clock_window():
           f"reason_after_restart={restarted.exhausted_reason()}")
 
 
+async def s6_authorized_new_window_preserves_usage():
+    """A named window (STT_TEST_WINDOW) opens a fresh wall-clock window without resetting
+    usage or the original window, and can't be reopened once used."""
+    import json
+    path = tmp_state()
+    orig_start = time.time() - 3600  # original window long exhausted
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump({"total_minutes": 9.842, "session_started_at": orig_start}, f)
+    legacy = UsageLimiter(1.0, state_file=path, wall_clock_limit_s=300)
+    legacy_blocked = legacy.exhausted_reason() == "wall-clock test limit reached"
+
+    lim = UsageLimiter(1.0, state_file=path, wall_clock_limit_s=1.0, window_id="w2")
+    open_before = lim.exhausted_reason() is None
+    dg = DeepgramSTT("mock-key", lim, SR, url=URL)
+    await dg.start()                    # window w2 starts here
+    await pump(dg, 0.5)
+    await asyncio.sleep(1.1)
+    stopped = not await dg.push_audio(SILENCE)
+    await dg.stop()
+    with open(path, encoding="utf-8") as f:
+        saved = json.load(f)
+    reopened = UsageLimiter(1.0, state_file=path, wall_clock_limit_s=1.0, window_id="w2")
+    usage_kept = abs(saved["total_minutes"] - (9.842 + 0.5 / 60)) < 0.002
+    check("S6 [MOCK]: authorized window opens fresh, keeps cumulative usage and original window, "
+          "and can't be reopened",
+          legacy_blocked and open_before and stopped and usage_kept
+          and saved["session_started_at"] == orig_start and "w2" in saved.get("windows", {})
+          and reopened.exhausted_reason() == "wall-clock test limit reached",
+          f"total={saved['total_minutes']:.4f} orig_kept={saved['session_started_at'] == orig_start}")
+
+    cap_lim = UsageLimiter(0.0758, state_file=path, wall_clock_limit_s=300, window_id="w3")
+    check("S6b [MOCK]: a new window never bypasses the cumulative cap",
+          cap_lim.exhausted_reason() == "usage budget exhausted", f"reason={cap_lim.exhausted_reason()}")
+
+
 async def main():
     print("MOCK Deepgram tests - no external calls; no recognition is measured\n")
     global URL
@@ -160,7 +195,7 @@ async def main():
     try:
         for t in (s1_mip_opt_out_every_connection, s2_silent_finals_release_audio,
                   s3_shared_budget_persists_across_restart, s4_exhaustion_stops_active_stream,
-                  s5_wall_clock_window):
+                  s5_wall_clock_window, s6_authorized_new_window_preserves_usage):
             try:
                 await t()
             except Exception as e:

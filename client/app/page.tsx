@@ -89,6 +89,8 @@ export default function Home() {
   const [seconds, setSeconds] = useState(0);
   const [relayTest, setRelayTest] = useState(false);
   const [toneTest, setToneTest] = useState(false);
+  // Listener-only mode for one-machine tests: stop sending this window's microphone.
+  const [micMuted, setMicMuted] = useState(false);
   const [ringerOn, setRingerOn] = useState(true);
   const [outputs, setOutputs] = useState<MediaDeviceInfo[]>([]);
   const [outputId, setOutputId] = useState("default");
@@ -277,6 +279,7 @@ export default function Home() {
     remoteMeterRef.current = null;
     micMeterRef.current = null;
     micTrackRef.current = null;
+    setMicMuted(false);
     remoteTrackRef.current = null;
     const rooms = [playoutRef.current, ingestRef.current];
     playoutRef.current = null;
@@ -504,6 +507,22 @@ export default function Home() {
     evaluate();
   }, [nickname, teardown, operatorUnavailable, refreshOutputs]);
 
+  const toggleMic = useCallback(async () => {
+    const track = micTrackRef.current;
+    if (!track) return;
+    try {
+      if (track.isMuted) {
+        await track.unmute();
+        setMicMuted(false);
+      } else {
+        await track.mute();
+        setMicMuted(true);
+      }
+    } catch {
+      setError("Couldn't change the microphone. Try again.");
+    }
+  }, []);
+
   const hangUp = useCallback(async () => {
     hangingUpRef.current = true;
     setStatus("ended");
@@ -528,7 +547,9 @@ export default function Home() {
       <section className="phone" aria-label="Anonymous phone line">
         <p className="brand">DeadLine</p>
         <p className="tagline">a warm, late-night line — names stay yours till the reveal</p>
-        <p className="techtest" role="note">Technical test — identity redaction is not implemented.</p>
+        <p className="techtest" role="note">
+          Technical test — redaction is experimental and can miss things. Use only fictional details.
+        </p>
         {relayTest && (
           <p className="relaybanner" role="alert">
             ⚠ RELAY TEST — audio is unredacted
@@ -585,6 +606,16 @@ export default function Home() {
             {diag.blocked && (
               <button className="btn" onClick={enableCallSound}>
                 Turn on call sound
+              </button>
+            )}
+            {status !== "connecting" && (
+              <button
+                className="btn ghost small"
+                onClick={() => void toggleMic()}
+                aria-pressed={micMuted}
+                data-testid="mic-toggle"
+              >
+                {micMuted ? "Unmute my mic" : "Mute my mic"}
               </button>
             )}
             <button className="btn danger" onClick={hangUp} disabled={status === "connecting"}>

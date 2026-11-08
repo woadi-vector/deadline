@@ -58,6 +58,23 @@ for (const [name, p] of [["Cedar", cedar], ["Maple", maple]]) {
   check(`${name}: verdicts name no stopped stage`,
     /being sent/.test(snap.vMic) && /arriving and playing/.test(snap.vLine), `"${snap.vMic}" / "${snap.vLine}"`);
 }
+// Listener-only mode: muting Maple's mic must stop Maple sending, and the mic panel must say so.
+await maple.locator('[data-testid="mic-toggle"]').click();
+await new Promise((r) => setTimeout(r, 3000));
+const mutedState = await t(maple, "mic-state");
+const mutedSent = parseInt(await t(maple, "sent-rate"), 10);
+const pressed = await maple.locator('[data-testid="mic-toggle"]').getAttribute("aria-pressed");
+// A muted WebRTC track still sends a few silence/keepalive packets per second (observed ~5/s
+// versus 50/s live); the worker sees digital silence (-108 dBFS) from it, not voice.
+check("Maple: mute drops sending to silence packets and shows muted",
+  mutedState === "muted" && mutedSent <= 10 && pressed === "true",
+  `mic=${mutedState} sent=${mutedSent}/s aria-pressed=${pressed}`);
+await maple.locator('[data-testid="mic-toggle"]').click();
+await new Promise((r) => setTimeout(r, 3000));
+const unmutedSent = parseInt(await t(maple, "sent-rate"), 10);
+check("Maple: unmute resumes sending", (await t(maple, "mic-state")) === "live" && unmutedSent > 10,
+  `sent=${unmutedSent}/s`);
+
 console.log(`console errors: ${errors.length}`);
 for (const e of errors.slice(0, 6)) console.log(`  ${e}`);
 await browser.close();

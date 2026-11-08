@@ -430,6 +430,27 @@ def test_r13_pause_gap_limitation():
           f"partial_masked={partial_masked}, span_flagged={span_flagged}, remaining={len(final)}")
 
 
+def test_r17_mask_events_once_per_span():
+    """Masking emits one content-free event per span when its audio is released:
+    mask:prefix for a provisional-only prefix, mask:phone for a complete number."""
+    p = RedactionPipeline(SR, holdback_ms=0, max_hold_ms=5000, pad_ms=0, auto_commit=False)
+    for _ in range(4):
+        p.push_frame(frame(30, 7))
+    p.push_result(committed([("five", .0, .015), ("five", .015, .03)]))  # open prefix
+    p.drain()
+    after_prefix = list(p.events)
+    p.push_result(committed([("five", .03, .045), ("one", .045, .06), ("two", .06, .08),
+                             ("three", .08, .10), ("four", .10, .11)]))
+    p.push_result(committed([("okay", .11, .12)]))
+    p.drain()
+    masks = [e for e in p.events if e.startswith("mask:")]
+    cond = (after_prefix == ["mask:prefix"] and masks.count("mask:prefix") == 1
+            and masks.count("mask:phone") == 1
+            and all(c.isalpha() or c == ":" for e in p.events for c in e))
+    check("R17 [SIMULATED]: mask events are once per span and carry only the kind", bool(cond),
+          f"events={p.events}")
+
+
 def main():
     print("SIMULATED STT fixtures — do not prove real recognition accuracy\n")
     for t in (test_r1_chunk_boundaries, test_r2_revisions, test_r3_delayed_results,
@@ -443,7 +464,8 @@ def main():
               test_r13_pause_gap_limitation,
               test_r14_eos_for_a_after_b_buffered,
               test_r15_provisional_prefix_masked,
-              test_r16_leak_partial_overlap):
+              test_r16_leak_partial_overlap,
+              test_r17_mask_events_once_per_span):
         print(f"=== {t.__name__} ===")
         try:
             t()

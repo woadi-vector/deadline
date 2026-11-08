@@ -33,6 +33,7 @@ import logging
 import math
 import os
 import time
+from collections import deque
 from urllib.parse import urlparse
 
 import numpy as np
@@ -102,6 +103,13 @@ class _ReaderStats:
         self._rel_n = 0
         self._masked_seen = 0
         self._last_log = time.monotonic()
+        # Worker hold delay: arrival time of each input frame, keyed by its sample index,
+        # matched when that audio is released. Times only; no audio or word timing.
+        self._arrivals: deque[tuple[int, float]] = deque(maxlen=6000)  # ~60 s of 10 ms frames
+        self._delay_sum = 0.0
+        self._delay_n = 0
+        self._delay_max = 0.0
+        self.delay_max_overall = 0.0
 
     @staticmethod
     def _sq(pcm: bytes) -> tuple[float, int]:
@@ -114,7 +122,24 @@ class _ReaderStats:
         self._in_sq += s
         self._in_n += n
 
-    def add_released(self, pcm: bytes, delivered: int) -> None:
+    def note_arrival(self, start_sample: int) -> None:
+        self._arrivals.append((start_sample, time.monotonic()))
+
+    def _note_release(self, start_sample: int) -> None:
+        arrived = None
+        while self._arrivals and self._arrivals[0][0] <= start_sample:
+            arrived = self._arrivals.popleft()[1]
+        if arrived is None:
+            return
+        d = time.monotonic() - arrived
+        self._delay_sum += d
+        self._delay_n += 1
+        self._delay_max = max(self._delay_max, d)
+        self.delay_max_overall = max(self.delay_max_overall, d)
+
+    def add_released(self, pcm: bytes, delivered: int, start_sample: int | None = None) -> None:
+        if start_sample is not None:
+            self._note_release(start_sample)
         self.frames_released += 1
         self.deliveries += delivered
         if delivered == 0:
@@ -146,15 +171,21 @@ class _ReaderStats:
         log.info(
             "stats [%s]: in=%d frames (%.1f dBFS) released=%d (%.1f dBFS, masked %.0f%%) "
             "to_listener=%d undelivered=%d | stt finals=%d words=%d interim=%d eos=%d | "
-            "flags=%d provisional=%d discards=%d max_unchecked=%.1fs",
+            "flags=%d provisional=%d discards=%d max_unchecked=%.1fs | "
+            "hold_delay avg=%s max=%s (worker only; excludes network and playout)",
             tag, self.frames_in, _dbfs(self._in_sq, self._in_n), self.frames_released,
             _dbfs(self._rel_sq, self._rel_n), masked_pct, self.deliveries, self.frames_undelivered,
             self.finals, self.words, self.interims, self.eos, flags, provisional,
             self.discards, self.unchecked_s,
+            f"{self._delay_sum / self._delay_n:.2f}s" if self._delay_n else "n/a",
+            f"{self._delay_max:.2f}s" if self._delay_n else "n/a",
         )
         self._in_sq = self._in_n = 0
         self._rel_sq = self._rel_n = 0
         self.unchecked_s = 0.0
+        self._delay_sum = 0.0
+        self._delay_n = 0
+        self._delay_max = 0.0
 
 
 class _Output:
@@ -533,6 +564,7 @@ class BridgeWorker:
                 last_frame = frame
                 pcm = bytes(frame.data)
                 stats.add_in(pcm)
+                stats.note_arrival(pipe.cursor)
                 pipe.push_frame(pcm)
                 if dg is not None:
                     if not await dg.push_audio(pcm):
@@ -587,7 +619,7 @@ class BridgeWorker:
                         self._capture_warned[oid] = now
                         log.warning("capture_frame failed for %s: %s", oid[:12], str(e)[:160])
             if stats is not None:
-                stats.add_released(cleaned, delivered)
+                stats.add_released(cleaned, delivered, _start)
 
     @staticmethod
     def _log_events(pipe: RedactionPipeline, tag: str) -> None:

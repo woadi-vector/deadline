@@ -73,6 +73,7 @@
   - Open: confirm `mip_opt_out` in the Deepgram console usage log.
 - [ ] **T4.3 Natural-conversation test.** Two consenting adults converse naturally; measure conversational usability and report misses and latency honestly. Scripted results are not evidence of production safety. (AC-7, NFR-1)
   - Attempted once; no conversation audio was heard, so no measurements yet. Note: the tester used one machine with one microphone for both callers.
+  - Test 2 authorized (2026-11-07): one more five-minute window inside the $1 cumulative estimate (`LIVE-TEST-2-runsheet.md`). Prepared: named window `listen-2` (usage preserved; S6), worker hold-delay and `mask:` events in the logs, a "Mute my mic" listener mode, and a no-network preflight (`tools/live/`). Not yet run.
 - [ ] **T4.4 Decision report.** Summarize whether latency and masking support the product before expanding scope; record the minimum usable buffer and the coverage/latency tradeoff.
 
 ## Added during the build (not in the original plan)

@@ -25,8 +25,8 @@ LEAK DETECTION (item 5):
   (end <= released_frontier) is a "miss:{kind}". Neither event contains text,
   timestamps, or audio — only the span kind.
 
-DIAGNOSTICS POLICY: events contain only "miss:{kind}", "leak:{kind}", or
-  "hold:discard_backlog". No spoken text, word timestamps, or raw audio.
+DIAGNOSTICS POLICY: events contain only "miss:{kind}", "leak:{kind}", "mask:{kind}",
+  "mask:prefix", or "hold:discard_backlog". No spoken text, word timestamps, or raw audio.
 """
 from __future__ import annotations
 
@@ -71,6 +71,8 @@ class RedactionPipeline:
         self._origin = 0
         self._flags: list[tuple[int, int]] = []           # permanent (complete identifiers)
         self._provisional_flags: list[tuple[int, int]] = []  # potential prefixes (recomputed)
+        self._flag_kinds: dict[tuple[int, int], str] = {}  # permanent span -> kind (no text)
+        self._announced: set = set()                        # spans already reported as masked
         self._released_frontier = 0
         self._confirmed_boundary = 0   # provider-confirmed release point (EOS)
         self._unmasked: list[tuple[int, int]] = []  # released ranges that went out unmasked
@@ -162,8 +164,10 @@ class RedactionPipeline:
                 elif escaped > 0:
                     self.events.append(f"leak:{span.kind}")   # part escaped; mask the rest
                     self._flags.append(abs_span)
+                    self._flag_kinds[abs_span] = span.kind
                 elif e > self._released_frontier:
                     self._flags.append(abs_span)
+                    self._flag_kinds[abs_span] = span.kind
 
         # Trim old context only after detection, and never into an open digit run.
         self._trim_context(end_sec)
@@ -190,6 +194,8 @@ class RedactionPipeline:
                 break
             self._buf.popleft()
             cleaned, masked = self._replace(pcm, start, end)
+            if masked:
+                self._announce_masks(start, end)
             self._record_unmasked(start, end, masked)
             self.masked_samples += sum(b - a for a, b in masked)
             out.append((start, cleaned))
@@ -218,6 +224,24 @@ class RedactionPipeline:
             arr[(a - start) * 2:(b - start) * 2] = telephone_static(b - a, self.sr, self.static_seed)
         return bytes(arr), merged
 
+    def _announce_masks(self, start: int, end: int) -> None:
+        """Emit one content-free event per masked span the first time its audio is released:
+        "mask:<kind>" for a complete identifier, "mask:prefix" for a provisional prefix only.
+        Lets a tester match maskings to their script by order and log time (no content)."""
+        if len(self._announced) > 2000:  # bound memory on long calls (old spans are long gone)
+            self._announced.clear()
+        for (s, e) in self._flags:
+            if min(e, end) > max(s, start) and (s, e) not in self._announced:
+                self._announced.add((s, e))
+                self.events.append(f"mask:{self._flag_kinds.get((s, e), 'identifier')}")
+        for (s, e) in self._provisional_flags:
+            if min(e, end) > max(s, start) and not any(
+                    min(fe, e) > max(fs, s) for (fs, fe) in self._flags):
+                key = ("prefix", s)  # provisional bounds grow between commits; key on start
+                if key not in self._announced:
+                    self._announced.add(key)
+                    self.events.append("mask:prefix")
+
     def _record_unmasked(self, start: int, end: int, masked: list[tuple[int, int]]) -> None:
         """Remember released audio that went out unmasked (for honest leak accounting)."""
         pos = start
@@ -241,6 +265,8 @@ class RedactionPipeline:
         if depth > self.max_hold:
             self._buf.clear()
             self._flags.clear()
+            self._flag_kinds.clear()
+            self._announced.clear()
             self._provisional_flags.clear()
             self._unmasked.clear()
             self._word_ctx.clear()
@@ -250,6 +276,11 @@ class RedactionPipeline:
             self.events.append("hold:discard_backlog")
             return "hold"
         return None
+
+    @property
+    def cursor(self) -> int:
+        """Sample index the next pushed frame will start at."""
+        return self._cursor
 
     @property
     def buffered_depth(self) -> int:
