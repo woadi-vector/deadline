@@ -122,3 +122,48 @@ became a complete identifier. Whether it was a false positive depends on what th
 then. To be confirmed.
 
 **Phases 2–3 (fictional identifiers, harmless numbers):** not reached. The window expired.
+
+## Results: run of 2026-11-23 (window `listen-3`, used; can't be reopened)
+
+**Pre-check (free, hold mode, nothing played):** two normal Chrome windows both published
+their mics (Cedar 5,228 frames, Maple 5,373, about −23 dBFS). The incognito problem from
+test 2 didn't recur in normal windows.
+
+**Usage:** 11.498 → 15.292 min (est. $0.0885 → $0.118 of the $1 cap). The original window and
+`listen-2` records are unchanged. Both callers streamed, across three join/leave pairs.
+
+**Phase 1: speech reached the listener in both directions.** The author heard voices both ways.
+
+**Author's observation:** static over the phone numbers, and also over **every** harmless
+number (age, number of dogs, any number).
+
+**Worker events (content-free):**
+- `mask:prefix` ×5 and `mask:intro` ×1 (the name).
+- **No `mask:phone`**, and no `leak:` or `miss:`.
+- Masked share per 5 s interval while numbers were spoken: 10–51%.
+
+**Delay (worker hold only):** 5 s averages 0.8–1.6 s; maximum 3.1 s.
+
+### Diagnosis (offline reconstruction; no transcript was logged)
+
+1. **False positives come from early release at end of speech.** Deepgram (endpointing 300
+   ms) can end an utterance right after a number. The end-of-speech marker releases audio up
+   to that point immediately, without the 2.5 s holdback. The number is still the newest
+   word at that moment, so the open-prefix rule masks it. `tests/probe_split_release.py`
+   reproduces this: "i'm 28 | years old" with an end-of-speech after "28" → `mask:prefix`. With
+   the old (closed) detector → nothing. Without the early release, open mode doesn't mask it
+   either.
+2. **Phone numbers were caught only by the prefix rule.** The simulation produces `mask:phone`
+   for a number in one final and for a number split across two finals. The live run never
+   logged one. So the live phone numbers were never recognized as complete numbers. The likely
+   cause is a Deepgram output form the detector doesn't parse. That can't be confirmed without
+   content, which is deliberately not logged. **With the old detector, these numbers would
+   probably have been released unmasked.** Turning the prefix rule off to remove the false
+   positives would therefore reopen that gap.
+3. `tests/probe_numeral_forms.py`: the detector recognizes "555 0100", "555-0100", and
+   "5550100" as phones, and doesn't flag the harmless lines when they arrive as one final.
+   These are guesses at Deepgram's formatting, not the actual output.
+
+**Leaks:** none were logged, but because phones weren't recognized as complete, the
+`leak:`/`miss:` accounting would also have missed them. Whether any part of a number was
+audible needs the author's report.
