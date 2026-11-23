@@ -13,6 +13,9 @@ Loaded when working on files under `worker/`.
 - **Detect before advancing.** In `RedactionPipeline.push_result`, run detection on newly
   committed words before moving the checked boundary. Silent final results advance the
   boundary through `processed_end`.
+- **End of speech never releases an unresolved number.** If the utterance ends on a provisional
+  prefix, the early release stops just before it. The number then waits for the next final or
+  for the normal holdback (tests R18–R20; live test 3).
 - **End of speech is bounded.** An endpoint releases only up to that utterance's
   provider-confirmed end, never the current cursor. Later buffered speech stays held (test R14).
 - **Partial identifiers are masked.** Provisional digit prefixes are masked on release. Any

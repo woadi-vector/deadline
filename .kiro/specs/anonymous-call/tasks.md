@@ -8,7 +8,7 @@
 
 - [x] **T0.1 Scaffold a fresh project.** Next.js + TypeScript client and a Python worker package. Record provenance (this brief is prior planning dated Oct 30 2026; no earlier code existed in this workspace). Choose and add an open-source license file.
   - Done: `client/`, `worker/`, MIT `LICENSE`, provenance in `README.md`. The worker uses the LiveKit Python RTC SDK directly; the Agents framework turned out to be unnecessary (see design §12).
-- [~] **T0.2 Secrets & no-billable-call guardrails.** `.env` + `.gitignore` for all keys; no secrets committed. Document that no paid service runs until credentials and a spending limit are supplied. Add a guard (pre-commit hook or CI check) that fails on committed secrets if feasible.
+- [ ] **T0.2 Secrets & no-billable-call guardrails.** `.env` + `.gitignore` for all keys; no secrets committed. Document that no paid service runs until credentials and a spending limit are supplied. Add a guard (pre-commit hook or CI check) that fails on committed secrets if feasible.
   - Done: gitignored env files; secret rotated after exposure; billable calls gated (steering `safety-invariants.md`); manual secret scan before the first commit (0 hits).
   - Not done: an automated pre-commit/CI secret guard.
 - [x] **T0.3 Stand up self-hosted LiveKit for development.** Run the open-source LiveKit server locally (no cloud charges). Verify two browser clients can join a room and publish/subscribe tracks. (decision 2)
@@ -44,17 +44,17 @@
   - Done: `worker/audio.py`; test R7. Padding is configured (150 ms), not yet *measured* against real speech.
 - [x] **T2.5 Initial detector rules.** Phone numbers (digits and numbers spoken as words), emails, explicit self-introductions. Document that contextual names/employers/evasion are a later phase and zero leaks is not claimed. (FR-6)
   - Done: `worker/detector.py`, plus provisional masking of partial digit prefixes; tests R6, R13, R15, R16.
-- [~] **T2.6 Enable real STT when authorized.** When credentials + spending cap are supplied: verify current Deepgram pricing/retention, enable the Deepgram backend, run the real pipeline. (decisions 1, C-1)
+- [ ] **T2.6 Enable real STT when authorized.** When credentials + spending cap are supplied: verify current Deepgram pricing/retention, enable the Deepgram backend, run the real pipeline. (decisions 1, C-1)
   - Done: pricing/retention verified; one authorized five-minute live run (both streams open, `mip_opt_out=true`, budget and window enforced; 9.842 min, est. $0.0758).
   - Open: conversation audio was not heard in that run; cause not yet determined (`CHECKPOINT-audio-playback.md`).
 
 ## Phase 3 — Test suite (scripted, honest)
 
-- [~] **T3.1 Scripted identifier tests.** Numbers spoken as words; an identifier crossing chunk boundaries; recognition revisions (interim→committed correction); false positives such as age, height, and dog count. (AC-3, AC-6)
+- [ ] **T3.1 Scripted identifier tests.** Numbers spoken as words; an identifier crossing chunk boundaries; recognition revisions (interim→committed correction); false positives such as age, height, and dog count. (AC-3, AC-6)
   - Done (simulated STT): numbers as words, chunk crossing, revisions (R1, R2, R8).
   - Done (property-based, simulated STT): false positives for age, height, pet count, and clock times (`tests/test_properties.py` p4, p7). These found and drove the fix of an "I'm forty" false positive.
   - Open: not yet run against live STT.
-- [~] **T3.2 Failure-mode tests.** Inject detector timeout, recognizer failure, worker disconnect, and queue overflow; assert each causes a hold (with discard-and-resume), never a bypass. (AC-4)
+- [ ] **T3.2 Failure-mode tests.** Inject detector timeout, recognizer failure, worker disconnect, and queue overflow; assert each causes a hold (with discard-and-resume), never a bypass. (AC-4)
   - Done: queue overflow and timeout (R4, R5), worker disconnect (D, E2E crash test), budget/time exhaustion (S4, S5).
   - Done (2026-11-07): mock STT is treated as unredacted (heartbeat flag + red banner) rather than as a working redaction path.
   - Open: recognizer failure (unexpected provider close) is implemented as fail-closed but has no dedicated test.
@@ -65,10 +65,10 @@
 
 ## Phase 4 — Measurement & honest write-up (decide before expanding scope)
 
-- [~] **T4.1 Instrumentation.** Log (in memory only) end-to-end one-way latency in **each direction** (including processing and network), recognition finalization time, masked-span coverage, false-positive rate. No persistence. (NFR-1)
+- [ ] **T4.1 Instrumentation.** Log (in memory only) end-to-end one-way latency in **each direction** (including processing and network), recognition finalization time, masked-span coverage, false-positive rate. No persistence. (NFR-1)
   - Done: content-free per-caller stats (frames, dBFS, STT counts, flags, discards, max unchecked).
   - Open: one-way latency per direction and finalization time are not measured yet.
-- [~] **T4.2 Verify no-persistence settings.** Check and document LiveKit recording/Egress off, Deepgram retention/"train on data" off, agent debug logging not dumping PCM/transcripts. (NFR-2)
+- [ ] **T4.2 Verify no-persistence settings.** Check and document LiveKit recording/Egress off, Deepgram retention/"train on data" off, agent debug logging not dumping PCM/transcripts. (NFR-2)
   - Done: no Egress configured; `mip_opt_out=true` on every connection (code + mock enforcement); logs content-free.
   - Open: confirm `mip_opt_out` in the Deepgram console usage log.
 - [ ] **T4.3 Natural-conversation test.** Two consenting adults converse naturally; measure conversational usability and report misses and latency honestly. Scripted results are not evidence of production safety. (AC-7, NFR-1)
@@ -84,9 +84,11 @@
 - [x] **A4 Property-based tests.** `tests/test_properties.py` (Hypothesis 6.170.15) against the detector and pipeline. The first run (8 properties) failed 6 of 8 and found three detector bugs: joined digit groups ("555-0100") never flagged (a silent leak), email local parts losing their first token, and "I'm forty" masked as a name. All fixed; 8/8 passed. Evidence: `docs/evidence/pbt-run-1-before-fixes.txt`, `pbt-run-2-after-fixes.txt`. Included in the save hook via `tests/run_fast.py`.
   - Regrouped (2026-11-07) into 14 properties: MASKING (fails if identifying audio escapes), LEAK REPORTING (passes only if an escape is correctly recorded), FALSE POSITIVES, INTEGRITY; `--mode=open|closed`. Runs 3–6 saved separately (`CHECKPOINT-prefix-and-diagnostics.md`). Closed mode: known masking failures m4 at 0–800 ms holdback. Open mode: 14/14.
   - Found a silent context-trim escape on long final results (run 5); fixed.
-- [~] **A5 Decide on slow, long numbers.** Experiment implemented: unresolved digit prefixes are masked before release (`mask_open_prefixes=True`, default); the holdback is unchanged. Seeded measurement (400 cases per holdback): phone escapes are 0/400 in open mode at every holdback, versus 14–83/400 in closed mode at 0–800 ms (0/400 for both at 2.5 s). The cost: at 2.5 s, open mode masks 45/400 ordinary-number utterances versus 21/400 in closed mode. Simulated STT; not a guarantee against pauses or evasion.
+- [ ] **A5 Decide on slow, long numbers.** Experiment implemented: unresolved digit prefixes are masked before release (`mask_open_prefixes=True`, default); the holdback is unchanged. Seeded measurement (400 cases per holdback): phone escapes are 0/400 in open mode at every holdback, versus 14–83/400 in closed mode at 0–800 ms (0/400 for both at 2.5 s). The cost: at 2.5 s, open mode masks 45/400 ordinary-number utterances versus 21/400 in closed mode. Simulated STT; not a guarantee against pauses or evasion.
   - Note: at 2.5 s, closed mode also escapes 0/400 in this corpus, so open mode's benefit appears only at shorter holdbacks or longer pauses than generated. The run-2 "leaks at 2.5 s" don't reproduce under the corrected accounting and current generator; which change explains it hasn't been isolated.
-  - Open: author to accept or decline the false-positive cost (most relevant if the holdback is to be reduced).
+  - Live test 3 (2026-11-23): static over every number, including harmless ones. No digits of the phone numbers were heard. The worker never logged `mask:phone`, so the phone numbers were caught only by the prefix rule. Cause of the false positives: end-of-speech released a number while it was still unresolved.
+  - Author chose option (a): end of speech no longer releases an unresolved trailing number (R18–R20). Verified offline only.
+  - Open: a live re-test, and why live phone numbers weren't recognized as complete (option b, needs a content-free token-shape diagnostic and the author's approval).
 - [x] **A6 Listening-test diagnostics.** Client panel: mic level, packets sent/s, bytes received/s, element state, and "Sending/Hearing" verdicts naming the first stopped stage. Worker: content-free 5 s stats per caller (in/released dBFS, masked %, to_listener, undelivered, STT finals/words, discards). Mock STT and auto-commit modes report `unredacted` in the heartbeat and show the red relay banner. Verified: `tools/e2e/diag-check.mjs` 14/14 (fake mic, mock STT; signal, not audibility).
 
 ## Notes

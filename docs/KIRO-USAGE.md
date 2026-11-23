@@ -47,7 +47,7 @@ none are aspirational.
 | File | Inclusion | Content |
 |---|---|---|
 | `.kiro/steering/safety-invariants.md` | always | Fail-closed audio, unredacted relay only behind an explicit flag, token-grant isolation, no secrets printed, no billable calls without authorization, never reset the usage counter, honest claims |
-| `.kiro/steering/worker-pipeline.md` | fileMatch `worker/**/*.py` | Content-free diagnostics, detect before advancing, bounded end-of-speech, partial-identifier masking, one reader per track, shared limiter, which tests to run |
+| `.kiro/steering/worker-pipeline.md` | fileMatch `worker/**/*.py` | Content-free diagnostics, detect before advancing, bounded end-of-speech (never releasing an unresolved number), partial-identifier masking, one reader per track, shared limiter, which tests to run |
 | `.kiro/steering/kiro-usage-ledger.md` | always | Keep this ledger current and tell the author when a Kiro feature is added |
 
 Evidence it is consulted: right after the files were created, Kiro injected all three into
@@ -183,6 +183,12 @@ Attribution is kept honest: "Kiro found" vs "the author caught in review; Kiro f
    relay banner. It also found that a tone-test env var leaking between shells had contaminated
    an isolation run, which looked like a product failure. Flags hardened; clean rerun 10/10.
 9. **Hook found:** concurrent hook firings collided on a fixed mock port. Fixed with port 0.
+9a. **Author found by ear (live test 3); Kiro diagnosed and fixed:** every number was
+   masked, including ages and pet counts. From the content-free worker events, Kiro traced it to
+   end-of-speech releasing a number while it was still unresolved, and reproduced it offline.
+   Kiro also noticed that no phone number was recognized as complete (no `mask:phone`), so only
+   the experimental prefix rule had covered them. That remains open. The fix (author chose
+   option a) is verified offline only.
 10. **Author caught in review; Kiro fixed:** missing STT silently defaulted to unredacted relay
    (now fail-closed); end-of-speech released audio up to the cursor (now bounded to the
    provider-confirmed interval, test R14); an instruction to set a Deepgram spend cap was wrong
@@ -242,3 +248,5 @@ Attribution is kept honest: "Kiro found" vs "the author caught in review; Kiro f
 - 2026-11-07: hook log confirmed tracked; logger switched to repo-relative paths and existing
   entries sanitized; 21 more firings logged (30 total). Brief provenance corrected:
   timestamps document arrival, not authorship.
+- 2026-11-23: steering `worker-pipeline.md` gained a rule: end of speech never releases an
+  unresolved number (from live test 3; tests R18–R20).

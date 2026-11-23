@@ -211,6 +211,7 @@ The checkpoint listed has the details.
 | **Leak accounting from audio actually released unmasked** | The frontier-based rule reported leaks for audio a provisional mask had already covered | l1, l2 |
 | **Detect before trimming detector context** | Trimming the 8 s context first could cut a digit run in a long final result, which was then released unmasked and unrecorded (a silent escape) | run 5 → run 6 |
 | **Stage diagnostics (client + worker)** | The live run gave no way to tell where speech stopped. The panel and the content-free worker stats now name the stage. | `tools/e2e/diag-check.mjs` (14/14, mock) |
+| **End of speech holds an unresolved trailing number** | Live test 3: Deepgram often ended an utterance right after a number, and the early release masked every such number ("I'm 28", "2 dogs"). The early release now stops before a provisional prefix, which waits for the next words (released unmasked if harmless) or the holdback (masked). The cost is extra delay, only on utterances that end in a number. | R18–R20; `docs/evidence/eos-trailing-number-probe.txt` |
 | **Heartbeat `unredacted` flag** | The mock STT recognizes nothing, so it effectively relays unredacted audio. Callers now see the red relay banner in that mode as well as in auto-commit. | diag-check banner checks |
 
 ### Test layers (none prove real-speech accuracy)

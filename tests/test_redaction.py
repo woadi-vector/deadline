@@ -451,6 +451,74 @@ def test_r17_mask_events_once_per_span():
           f"events={p.events}")
 
 
+def _eos_pipe():
+    return RedactionPipeline(SR, holdback_ms=500, max_hold_ms=8000, pad_ms=0,
+                             detector=Detector(), auto_commit=False)
+
+
+def _say(p, words, eos=True):
+    """Push frames covering the words, a final result, and optionally end-of-speech."""
+    end = words[-1][2]
+    while p.cursor < int(round(end * SR)):
+        p.push_frame(frame(SR // 100, 7))
+    p.push_result(STTResult([Word(t, s, e) for (t, s, e) in words], final=True, processed_end=end))
+    if eos:
+        p.push_result(STTResult([], is_end_of_speech=True, eos_end_time=end))
+
+
+def _masked(out):
+    return sum(int(np.sum(samps(pcm) != 7)) for _, pcm in out)
+
+
+def test_r18_eos_holds_trailing_number_then_releases_unmasked():
+    """Live test 3: 'I'm 28' ended an utterance and was masked before 'years old' arrived.
+    End-of-speech must not release an unresolved trailing number; once the next words show it
+    is harmless, it plays unmasked."""
+    p = _eos_pipe()
+    _say(p, [("i'm", .0, .3), ("28", .3, .6)])
+    early = p.drain()
+    held_before_number = all(s + len(pcm) // 2 <= int(.3 * SR) for s, pcm in early)
+    _say(p, [("years", .6, .9), ("old", .9, 1.2)])
+    rest = p.drain()
+    check("R18 [SIMULATED]: utterance ending on a number holds the number, then releases it unmasked",
+          held_before_number and _masked(early + rest) == 0 and not p.events,
+          f"early_frames={len(early)} masked={_masked(early + rest)} events={p.events}")
+
+
+def test_r19_trailing_number_then_silence_is_masked_not_leaked():
+    """'My favorite number is 7.' then silence: the number is released only after the holdback,
+    and masked, because nothing resolved it. Never released unmasked early."""
+    p = _eos_pipe()
+    _say(p, [("number", .0, .3), ("is", .3, .6), ("7", .6, .9)])
+    early = p.drain()
+    number_out_early = any(s + len(pcm) // 2 > int(.6 * SR) for s, pcm in early)
+    for k in range(1, 8):  # silent finals keep the checked boundary moving
+        t = .9 + k * .1
+        while p.cursor < int(round(t * SR)):
+            p.push_frame(frame(SR // 100, 7))
+        p.push_result(STTResult([], final=True, processed_end=t))
+    late = p.drain()
+    number_samples = int(.3 * SR)
+    check("R19 [SIMULATED]: trailing number followed by silence is held, then masked (not leaked)",
+          not number_out_early and _masked(late) >= number_samples,
+          f"number_out_early={number_out_early} masked={_masked(late)}/{number_samples}")
+
+
+def test_r20_phone_split_at_utterance_end_is_masked():
+    """A phone number split across two utterances is fully masked, and none of it escapes."""
+    p = _eos_pipe()
+    _say(p, [("call", .0, .3), ("555", .3, .6)])
+    out = p.drain()
+    _say(p, [("0100", .6, .9)])
+    out += p.drain()
+    _say(p, [("thanks", .9, 1.2)])
+    out += p.drain()
+    phone_samples = int(.6 * SR)
+    check("R20 [SIMULATED]: phone split at an utterance end is masked in full, no escape",
+          _masked(out) >= phone_samples and not [e for e in p.events if e[:5] in ("leak:", "miss:")],
+          f"masked={_masked(out)}/{phone_samples} events={p.events}")
+
+
 def main():
     print("SIMULATED STT fixtures — do not prove real recognition accuracy\n")
     for t in (test_r1_chunk_boundaries, test_r2_revisions, test_r3_delayed_results,
@@ -465,7 +533,10 @@ def main():
               test_r14_eos_for_a_after_b_buffered,
               test_r15_provisional_prefix_masked,
               test_r16_leak_partial_overlap,
-              test_r17_mask_events_once_per_span):
+              test_r17_mask_events_once_per_span,
+              test_r18_eos_holds_trailing_number_then_releases_unmasked,
+              test_r19_trailing_number_then_silence_is_masked_not_leaked,
+              test_r20_phone_split_at_utterance_end_is_masked):
         print(f"=== {t.__name__} ===")
         try:
             t()

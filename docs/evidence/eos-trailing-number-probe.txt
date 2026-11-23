@@ -1,0 +1,26 @@
+﻿# Offline probe (simulated STT): numbers ending an utterance, 2026-11-23. Unedited output.
+# Command: worker\.venv\Scripts\python.exe tests\probe_split_release.py
+# BEFORE the fix (copied from the console run earlier the same day): with mask_open_prefixes=True and EOS,
+#   H1 age -> [mask:prefix]; H2 pets -> [mask:prefix, mask:prefix]; I1 phone split -> [mask:prefix, mask:phone]
+# AFTER the fix (end-of-speech no longer releases an unresolved trailing number early):
+
+
+=== mask_open_prefixes=True ===
+EOS | H1 age, split after number     -> ['nothing']
+EOS | H2 pets, split after number    -> ['nothing']
+EOS | I1 phone, split mid-number     -> ['mask:phone']
+EOS | I1 phone, one final            -> ['mask:phone']
+no EOS | H1 age, split after number     -> ['nothing']
+no EOS | H2 pets, split after number    -> ['nothing']
+no EOS | I1 phone, split mid-number     -> ['nothing']
+no EOS | I1 phone, one final            -> ['nothing']
+
+=== mask_open_prefixes=False ===
+EOS | H1 age, split after number     -> ['nothing']
+EOS | H2 pets, split after number    -> ['nothing']
+EOS | I1 phone, split mid-number     -> ['mask:phone']
+EOS | I1 phone, one final            -> ['mask:phone']
+no EOS | H1 age, split after number     -> ['nothing']
+no EOS | H2 pets, split after number    -> ['nothing']
+no EOS | I1 phone, split mid-number     -> ['nothing']
+no EOS | I1 phone, one final            -> ['nothing']

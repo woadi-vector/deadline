@@ -112,6 +112,14 @@ class RedactionPipeline:
             # eos_end_time is the last committed word's end time from the STT provider.
             # Newer audio buffered after this point remains held until checked.
             eos_sample = self._origin + int(round(result.eos_end_time * self.sr))
+            # Don't release an unresolved number early. If the utterance ends on a provisional
+            # prefix (e.g. "I'm 28" before "years old"), stop the early release just before it.
+            # The prefix then waits for the next final (which may show it was harmless, so it
+            # plays unmasked) or for the normal holdback (released masked if still unresolved).
+            # Found in live test 3: every number that ended an utterance was masked.
+            pending = [s for (s, e) in self._provisional_flags if e > self._released_frontier]
+            if pending:
+                eos_sample = min(eos_sample, max(min(pending), self._released_frontier))
             if eos_sample > self._confirmed_boundary:
                 self._confirmed_boundary = eos_sample
             log.debug("EOS: confirmed_boundary=%d (cursor=%d, watermark=%d)",
