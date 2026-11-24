@@ -1,7 +1,8 @@
 # Return Call — Design (prototype; under review)
 
 > Implements `requirements.md` (FR-R#, NFR-R#, AC-R#). Revised 2026-11-24 for the author's
-> decisions. Nothing built. The audio path reuses milestone 1 unchanged: two-room token grants,
+> decisions. **Built 2026-11-24 as a local prototype; see §12 for how the build differs from the
+> sections above.** The audio path reuses milestone 1 unchanged: two-room token grants,
 > the relay worker, fail-closed redaction, and the operator-presence check. Everything new is
 > in the Next.js server (API routes plus one server-only store) and the client page.
 
@@ -113,7 +114,6 @@ includes `lineNow` and `demo: {enabled, offsetMs}`.
 | `choose` | not chosen | `realNow < choiceDeadline` | nothing |
 | `instructions` | Yes | `lineNow < returnAt` | nothing |
 | `waiting` | Yes | window open, no active ring | nothing |
-| `operator_unavailable` | Yes | both Yes, both present, no operator | what a ring would reveal |
 | `ringing` | Yes | active ring | mutual yes (by design) |
 | `in_call` | Yes | both answered | mutual yes |
 | `closed` | No caller, unknown key, or deleted record | always | nothing (identical bytes in all three cases) |
@@ -121,7 +121,8 @@ includes `lineNow` and `demo: {enabled, offsetMs}`.
 **Privacy rule.** The functions that build `choose`, `instructions`, `waiting` and `closed`
 receive only the caller's own half of the record, the schedule, and the clocks. They can't
 read the partner's choice or presence, and a unit test enforces that (AT-R2). The ring check is
-the only code that reads both halves; it outputs only `ringing` or `operator_unavailable`.
+the only code that reads both halves; it outputs only `ringing`. A busy line or an absent
+operator leaves both callers on `waiting` (nothing revealed) and doesn't use up the attempt.
 Every view is computed from one record read, without awaiting anything partner-dependent.
 
 ## 7. Deletion (NFR-R2)
@@ -159,9 +160,10 @@ memory covers late visitors (§8).
 - **Line time** applies to `returnAt`, `windowEnd`, the ring timeout, and deletion at window end.
 - **Real time** applies to `choiceDeadline` and presence.
 - Control label: **"DEMO — Advance to tomorrow's call time"**, with "Moves this test server's
-  clock forward. Both callers must still choose Yes and come back." It's shown identically
-  on `instructions`, `waiting`, and `closed` once the caller has chosen, and only when
-  `DEMO_CONTROLS=1`.
+  clock forward. Both callers must still choose Yes and come back." It's shown on
+  `instructions` and `waiting` (Yes callers), and only when `DEMO_CONTROLS=1`. The banner is
+  global, so in demo mode a No caller who reloads could infer a Yes caller advanced it;
+  demo mode isn't privacy-preserving (requirements FR-R11).
 - Banner on every page while `demoOffsetMs > 0`: "DEMO CLOCK +H h M m — not real time",
   plus "Reset demo clock".
 - Local-time display uses line time, so the return time shown matches the demo clock, and
@@ -173,7 +175,7 @@ memory covers late visitors (§8).
 |---|---|
 | One caller declines | The other sees `instructions`, then `waiting` until `windowEnd`, then the neutral outcome; identical to a no-show |
 | One caller never returns | Same |
-| Both present, worker down | `operator_unavailable`; rings if the worker returns before `windowEnd` |
+| Both present, worker down, or the line busy | Both stay on `waiting`; the attempt isn't used; it rings if the worker returns or the line frees before `windowEnd` |
 | Ring starts in minute 14 | Can be answered within the ring timeout past `windowEnd`; the call continues until hang-up |
 | Store unreadable or corrupt | Fail closed: return APIs answer 503, nothing rings, the first-call path still works |
 | Server restart | Records reload; presence is empty until the next heartbeat (≤ 5 s); an active ring ends and restarts if both are present and the window is open |
@@ -187,3 +189,16 @@ memory covers late visitors (§8).
 - **E2E (two Chrome windows, fake mic, mock STT, demo clock, two different browser time
   zones):** scenarios S1–S6 in `tasks.md`. The worker stays on the mock, so it's never billed.
 - **Isolation:** `tests/test_isolation.py` plus grant inspection of `/api/return/answer`.
+
+## 12. As built (2026-11-24)
+
+| Area | Built | Files |
+|---|---|---|
+| Rules | Pure module, injected clocks: views, privacy-isolated `preRingView`, at most one ring attempt (`attemptUsed`, original `ringEndsAt`), start-only window, busy line or absent operator preserves the attempt, deletion timing | `client/lib/returnLogic.ts`; tests `client/tests/returnLogic.test.mts` (13) |
+| Store | Line registry and presence in memory; pair records plus demo offset in `client/.data/return-calls.json` (gitignored), atomic write, one in-process lock, fail closed on a corrupt file (503) | `client/lib/returnStore.ts` |
+| Routes | `/api/token` (adds `lineKey`, `callId`, `409 line_busy`), `/api/call/seen`, `/api/call/ended` (replaces a separate offer route: replies with `choose` or `closed`), `/api/return/status` (heartbeat), `/api/return/choose`, `/api/return/answer`, `/api/return/hangup`, `/api/demo/advance`, `/api/demo/reset`, `/api/demo/clock` (banner) | `client/app/api/**` |
+| No `operator_unavailable` view | Removed: with the worker absent, the attempt isn't started and both stay on `waiting` (FR-R5a), so nothing is revealed | — |
+| Client memory | Per-line records in `localStorage` keyed by line key; the tab's own line in `sessionStorage`; "Which caller are you?" when one profile holds several lines. The final outcome is stored and shown as stored, never recomputed from a clock. | `client/lib/returnMemory.ts` |
+| UI | "Talk again?" with Yes/No and **Confirm choice**; local date, time, and zone plus "Come back using this browser."; waiting; one ring with Answer; "Call ended." / "Tonight's return window has closed." / "Thanks. This line is closed."; demo control and banner | `client/app/ReturnPanel.tsx`, `client/app/page.tsx` |
+| A refresh during a first call | Counts as that caller's hang-up (the call can't survive a reload), so the offer follows if the server saw both connected | `client/app/page.tsx` |
+| Return call end | Either hang-up deletes the record; the other caller's in-call status poll sees `closed` and ends too | `/api/return/hangup`, `client/app/page.tsx` |

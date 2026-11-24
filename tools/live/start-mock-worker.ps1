@@ -19,6 +19,9 @@ Get-Content .env | Where-Object { $_ -match '^LIVEKIT_[A-Z_]+=' } | ForEach-Obje
 $env:DEEPGRAM_API_KEY = 'mock-key'
 $env:DEEPGRAM_URL = 'ws://127.0.0.1:8765/v1/listen'
 $env:STT_SPENDING_CAP_USD = '1'
+# Mock only: a throwaway counter (never worker/.usage_state.json) and a long window, so the
+# mock worker doesn't exit after the default 300 s test window during long local runs.
+$env:WALL_CLOCK_LIMIT_S = '86400'
 $env:USAGE_STATE_FILE = Join-Path ([IO.Path]::GetTempPath()) 'deadline-mock-usage.json'
 Remove-Item $env:USAGE_STATE_FILE -ErrorAction SilentlyContinue
 if ($DigitShape) { $env:DIGIT_SHAPE_LOG = '1' }

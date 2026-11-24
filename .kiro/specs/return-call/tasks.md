@@ -1,8 +1,8 @@
 # Return Call — Tasks and Acceptance Tests (prototype; under review)
 
-> Implements `requirements.md` and `design.md` (revised 2026-11-24). Every item is `[ ]`;
-> nothing is implemented. Implementation starts after the author settles the open questions
-> (requirements §8: 2–5 and the wording in 6). All audio tests use the local mock STT. No
+> Implements `requirements.md` and `design.md` (revised 2026-11-24). **Prototype built
+> 2026-11-24**: status per task below, and per acceptance test in "Verification status". The
+> open questions were settled by the author (requirements §8). All audio tests use the local mock STT. No
 > billable calls without explicit authorization.
 
 ## Acceptance tests
@@ -49,32 +49,62 @@ Levels: **U** unit (injected clocks and config), **A** API in-process, **E** two
 ## Tasks
 
 ### Phase R0 — Review (gate)
-- [ ] **TR0.1** Author settles requirements §8 questions 2–5 and the wording in 6. Confirms the FR-R5 interpretation (a new ring only after one ends unanswered, within the window).
+- [x] **TR0.1** Author settles requirements §8 questions 2–5 and the wording in 6. Confirms the FR-R5 interpretation (a new ring only after one ends unanswered, within the window).
 
 ### Phase R1 — Store, clock, config, lifecycle (no UI)
-- [ ] **TR1.1** `clock.ts`, `returnConfig.ts` (AT-R15).
-- [ ] **TR1.2** `returnStore.ts`: record (design §3 fields only), atomic file, deletion sweep, fail closed on corrupt (AT-R11, AT-R19, AT-R21).
-- [ ] **TR1.3** Lifecycle and views; privacy-isolated builders; ring once; start-only window (AT-R1–R6, AT-R10).
-- [ ] **TR1.4** Client unit-test runner (e.g. `node --test` with tsx), added to a fast suite.
+- [x] **TR1.1** `clock.ts`, `returnConfig.ts` (AT-R15).
+- [x] **TR1.2** `returnStore.ts`: record (design §3 fields only), atomic file, deletion sweep, fail closed on corrupt (AT-R11, AT-R19, AT-R21).
+- [x] **TR1.3** Lifecycle and views; privacy-isolated builders; ring once; start-only window (AT-R1–R6, AT-R10).
+- [~] **TR1.4** Client unit-test runner: `cd client; node --test tests/returnLogic.test.mts` (Node built-in type stripping; 13 tests). Not yet in a fast suite or the save hook (which watches `worker/` only).
 
 ### Phase R2 — First-call integration
-- [ ] **TR2.1** Token route: call registry, `lineKey`, `409 line_busy` (AT-R18).
-- [ ] **TR2.2** `/api/call/seen`, `/api/call/ended` (AT-R18).
-- [ ] **TR2.3** Re-run milestone-1 E2E (`two-browser.mjs`, `diag-check.mjs`).
+- [x] **TR2.1** Token route: call registry, `lineKey`, `409 line_busy` (AT-R18).
+- [x] **TR2.2** `/api/call/seen`, `/api/call/ended` (AT-R18).
+- [~] **TR2.3** Re-run milestone-1 E2E: `diag-check.mjs` 16/16 after the change. `two-browser.mjs` not re-run.
 
 ### Phase R3 — Return API
-- [ ] **TR3.1** `offer`, `choose`, `status`, `answer`, `hangup` (AT-R7–R9, AT-R17, AT-R22).
-- [ ] **TR3.2** Return-call token path; isolation re-test (AT-R20).
+- [x] **TR3.1** `offer`, `choose`, `status`, `answer`, `hangup` (AT-R7–R9, AT-R17, AT-R22).
+- [~] **TR3.2** Return-call token path reuses `callerTokens()` (same grants by construction); isolation suite 10/10. Grants of an issued return token not separately decoded.
 
 ### Phase R4 — UI
-- [ ] **TR4.1** "Talk again?"; instructions with local-time display; waiting; ringing; neutral outcome; closing message. Phone-style copy; keyboard and tap accessible (AT-R14).
-- [ ] **TR4.2** Client memory and refresh restore (AT-R12, AT-R13).
+- [x] **TR4.1** "Talk again?"; instructions with local-time display; waiting; ringing; neutral outcome; closing message. Phone-style copy; keyboard and tap accessible (AT-R14).
+- [x] **TR4.2** Client memory and refresh restore (AT-R12, AT-R13).
 
 ### Phase R5 — Demo clock
-- [ ] **TR5.1** `/api/demo/advance`, `/reset`, flag-gated; line vs real time per design §9.
-- [ ] **TR5.2** Labeled control and persistent banner (AT-R16).
+- [x] **TR5.1** `/api/demo/advance`, `/reset`, flag-gated; line vs real time per design §9.
+- [x] **TR5.2** Labeled control and persistent banner (AT-R16).
 
 ### Phase R6 — End-to-end and evidence
-- [ ] **TR6.1** `tools/e2e/return-call.mjs`: S1–S6 on the mock STT; results to `docs/evidence/`.
-- [ ] **TR6.2** Update `docs/KIRO-USAGE.md`, the README (judges: using the demo clock), and a checkpoint.
+- [x] **TR6.1** `tools/e2e/return-call.mjs`: S1–S6 on the mock STT; results to `docs/evidence/`.
+- [~] **TR6.2** `docs/KIRO-USAGE.md` and evidence updated. Open: README section for judges and a checkpoint.
 - [ ] **TR6.3** (Optional, explicit authorization only) one live mutual-yes return call on real STT.
+
+## Verification status (2026-11-24, local prototype)
+
+Evidence: `docs/evidence/return-call-prototype.txt`. **U** = unit test passed, **E** = two-browser
+E2E check passed (separate sessions, fake mic, mock STT), **—** = not run.
+
+| ID | Status | How |
+|---|---|---|
+| AT-R1 identical Yes replies | Verified | U (byte-identical timelines across 4 partner states); E (P2: reply identical before and after the partner declines) |
+| AT-R2 privacy rule | Verified | U (partner-field trap) |
+| AT-R3 start condition matrix | Verified | U |
+| AT-R4 one attempt; refresh resumes | Verified | U; E (refresh during ring: same `ringEndsAt`) |
+| AT-R5 minute-14 start | Verified (unit) | U only. Not exercised in the browser. |
+| AT-R6 after the window | Verified (unit) | U |
+| AT-R7 decline | Verified | U; E (P2: waiting, then "Tonight's return window has closed." at the window end) |
+| AT-R8 no-show equals decline | Verified (unit) | U (identical timelines). E covered the decline only. |
+| AT-R9 No caller | Verified | U; E (decliner sees "Thanks. This line is closed.") |
+| AT-R10 closed equality (No/unknown/deleted) | By construction | One code path returns the same constant; not separately tested |
+| AT-R11 deletion timing | Verified | U; store empty after both E2E paths |
+| AT-R12 refresh while waiting | Partly | E2E refreshes during the ring and after the window; a refresh while waiting not run |
+| AT-R13 refresh in each phase | Partly | Ring and after-window verified; refresh during a first call counts as hang-up (design §12) |
+| AT-R14 local time zones | Verified | E (America/Chicago shows CST; Europe/Berlin shows GMT+1; same instant) |
+| AT-R15 configurable timing | Verified | U; E used RETURN_WINDOW_MINUTES=1 |
+| AT-R16 demo clock | Partly | E with the flag on (label, banner, advance, same rules). Flag-off 404 not run. |
+| AT-R17 operator absent | Verified (unit) | U (operator down: no start, attempt kept) |
+| AT-R18 line busy | Verified | E (a waiting caller blocks the ring without using the attempt; the line rings when it frees; a pick-up during the return call gets "line busy") |
+| AT-R19 store contents | Partly | Store after both paths: no records, no nicknames, keys, or IPs. Field list enforced by the record type; not inspected on a live record. |
+| AT-R20 isolation | Partly | Isolation 10/10; return tokens from the same `callerTokens()`; grants not decoded |
+| AT-R21 corrupt store | — | Not run |
+| AT-R22 timing measurement | — | Not run |

@@ -1,0 +1,49 @@
+﻿# Return-call prototype evidence, 2026-11-24. LOCAL ONLY: worker on the MOCK STT (no recognition, audio effectively
+# unredacted, red banner shown), fake microphones, headless Chrome; separate browser sessions (contexts). Signal-level
+# checks, not audibility. Client: DEMO_CONTROLS=1, RETURN_WINDOW_MINUTES=1 (configurable; default 15), other timing defaults.
+# Times shown are demo-line time (the demo clock had been advanced in earlier runs).
+
+## Unit tests: client/tests/returnLogic.test.mts (node --test, injected clocks)
+
+ok 1 - AT-R1: a Yes caller's views are byte-identical whatever the partner chose
+ok 2 - AT-R2: the pre-ring view builder never reads partner data
+ok 3 - AT-R3: the attempt starts only with both Yes, both present, inside the window, line free, operator up
+ok 4 - AT-R4: at most one attempt; refreshes resume it with the original timeout; expiry ends it for good
+ok 5 - AT-R5: a ring started in minute 14 can be answered after the window closes; the call continues
+ok 6 - AT-R6: arriving after the window never starts an attempt
+ok 7 - AT-R7/AT-R8: decline and no-show give the lone Yes caller the same views at the same times
+ok 8 - AT-R9: a No caller always sees closed and can't answer
+ok 9 - AT-R11: deletion times never depend on the partner's choice when a Yes exists
+ok 10 - FR-R2: a confirmed choice is final; none after the deadline; missing = No
+ok 11 - FR-R5a: a busy line preserves the attempt; it rings when the line frees
+ok 12 - AT-R15: timing comes from config at creation and is stored as instants
+ok 13 - demo clock: line time drives the schedule, real time drives the choice deadline
+# tests 13
+# pass 13
+# fail 0
+
+## Two-path E2E: tools/e2e/return-call.mjs (unedited output)
+
+== Path 1: both return and complete a second call
+PASS P1 offer appears after a server-confirmed two-person call
+PASS P1 instructions show the local return time and 'Come back using this browser'  (Cedar: "Friday, November 27 at 11:49 AM CST, until 11:50 AM CST." | Maple: "Friday, November 27 at 6:49 PM GMT+1, until 6:50 PM GMT+1.")
+PASS P1 both callers have the same return instant
+PASS BUSY line: both present in the window but no ring while another call holds the line; attempt not used  (view=waiting)
+PASS BUSY line: the line rings once it frees up
+PASS REFRESH during ring: same attempt, same timeout  (ringEndsAt 1795801807336 -> 1795801807336)
+PASS P1 second call connects through the worker
+PASS BUSY line: a pick-up during the return call gets 'line busy'
+PASS P1 both see 'Call ended.' after the second call
+== Path 2: one returns alone and sees the neutral ending
+PASS P2 the Yes caller's reply is byte-identical before and after the partner declines
+PASS P2 the lone caller waits; no ring
+PASS P2 the lone caller sees 'Tonight's return window has closed.' at the window end
+PASS P2 refresh after the window restores the same ending
+page errors: 0
+
+13/13 passed (separate sessions, fake mic, mock STT; signal not audibility)
+
+## Regression after the token-route change
+- tools/e2e/diag-check.mjs: 16/16 (fake mic, mock STT)
+- tests/test_isolation.py: 10/10 (live local LiveKit)
+- Return-call tokens come from the same callerTokens() as a first call (identical grants by construction; not separately decoded in this run).

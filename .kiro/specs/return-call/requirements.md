@@ -1,6 +1,6 @@
 # Return Call — Requirements (Milestone 2 prototype)
 
-> Status: **requirements under review; nothing implemented.** Drafted 2026-11-23 in the same
+> Status: **approved 2026-11-24 (decisions §7, §8); implementation in progress.** Drafted 2026-11-23 in the same
 > Vibe/Autopilot session as milestone 1. Revised 2026-11-24 with the author's decisions (§7).
 > Builds on `.kiro/specs/anonymous-call/` (two-room isolation, fail-closed redaction). It's the
 > smallest slice of the brief's "private notes and yes/no choices; mutual preference matching":
@@ -39,13 +39,17 @@ one return call, notifications (email/SMS/push), accounts, and a reveal.
 
 ## 4. Functional requirements
 
-**FR-R1 — Offer only after a real first call.** The choice is offered only for a call in which
-the server observed both callers connected together. A client's claim isn't enough. One pair
-per call. A third pick-up during an open call is answered "line busy" and never paired.
+**FR-R1 — Offer only after a real first call.** The choice is offered after any first call
+in which the server itself observed both callers connected together, with no minimum length.
+Time spent waiting alone doesn't qualify, and a client's claim isn't enough. One pair per
+call. A pick-up while the line is occupied (a first call in progress, or a return call
+ringing or connected) is answered "line busy" and never paired.
 
 **FR-R2 — Private choice within 30 minutes.** After hang-up, each caller sees "Talk again?"
-with Yes and No. The choice is stored against that caller's ID. No choice within the choice
-period counts as No. Default: 30 minutes after hang-up, configurable.
+with Yes and No. The caller can change the selection freely until they press **Confirm
+choice**. Only the confirmed choice is sent to the server, and it's final. The choice is stored
+against that caller's ID. No confirmed choice within the choice period counts as No. Default:
+30 minutes after hang-up, configurable.
 
 **FR-R3 — Identical instructions for every Yes (security-critical).** Every caller who chooses
 Yes receives the same instructions regardless of the other caller's choice or whether they've
@@ -55,28 +59,33 @@ measure differs because of the partner's choice or presence.
 
 **FR-R4 — Return time in local time.** The return time is 24 hours after hang-up by default
 (configurable), identical for both callers. Each caller sees it as an exact date and time in
-their own browser's time zone, with the zone shown (e.g. "Tue Nov 25, 10:17 PM CST"). The
-server sends one instant; only the display differs by browser.
+their own browser's time zone, with the zone shown (e.g. "Tue Nov 25, 10:17 PM CST"), next
+to the line **"Come back using this browser."** The server sends one instant; only the
+display differs by browser. Returning works only in the same browser profile (§8, Q2).
 
-**FR-R5 — Ring once, on mutual yes and mutual presence (security-critical).** During the
-arrival window, the line rings once, for both callers together, as soon as both chose Yes
-and both are present. A ring is never duplicated: a refresh during a ring continues the same
-ring, it doesn't start another. Before the window, with only one caller present, or with any
-choice other than Yes, nothing rings and nothing about the partner is shown.
-*Interpretation to confirm:* if a ring goes unanswered within the ring timeout, or a caller
-leaves while it rings, the ring ends. A new ring starts only if both are present again while
-the window is still open.
+**FR-R5 — At most one ring attempt per pair (security-critical).** A pair gets at most one
+ring attempt. It starts only when both have chosen Yes, both are present, the arrival window
+is open, and the line is free with the relay worker present. Refreshes and repeated status
+checks resume the same attempt with its original timeout; they never start a new one. When
+the attempt expires without both answering, it's finished for good: no second ring. Before
+the attempt starts, with only one caller present, or with any choice other than Yes, nothing
+rings and nothing about the partner is shown.
 
-**FR-R6 — The window governs the start, not the length.** A return call may start (ring)
-only before the arrival window ends. Once ringing has started inside the window, answering
-is allowed until the ring timeout even if that passes the window end. Once connected, the
+**FR-R5a — Busy line preserves the attempt.** If another call occupies the line, or the relay
+worker is absent, when both are present inside the window, the pair's attempt isn't
+started or used up. Both keep seeing the ordinary waiting view, so nothing is revealed. The
+line rings if it frees up while both are still present and the window is open.
+
+**FR-R6 — The window governs the start, not the length.** The ring attempt may start only
+before the arrival window ends. Once it has started inside the window, answering is allowed
+until its timeout even if that passes the window end (e.g. a ring started in minute 14). Once connected, the
 conversation lasts until a caller hangs up, unaffected by the window. Example: both connect
 in minute 14 of a 15-minute window and talk for as long as they like.
 
 **FR-R7 — Decline and no-show look identical.** A Yes caller who returns alone sees the
 same thing whether the other caller declined, never chose, chose Yes but didn't return, or
-left: waiting until the window ends, then the neutral outcome. The neutral outcome appears
-at the window end, never earlier. A Yes caller who comes back after the window sees the
+left: waiting until the window ends, then the neutral outcome, **"Tonight's return window
+has closed."** The neutral outcome appears at the window end, never earlier. A Yes caller who comes back after the window sees the
 same neutral outcome.
 
 **FR-R8 — No callers.** A caller who chooses No sees a closing message, never learns the
@@ -84,8 +93,7 @@ other's choice, and can't join the return call.
 
 **FR-R9 — Return call path.** Answering issues credentials for the same two-room, fail-closed
 pipeline as milestone 1, with identical token grants, only while the relay worker is present.
-If both are present but the worker isn't, the line doesn't ring. Both see "Operator
-unavailable, holding your place" while the window lasts.
+Without the worker the attempt doesn't start (FR-R5a).
 
 **FR-R10 — Refresh restores the caller's own state.** A refresh while choosing, after
 choosing, waiting, ringing, or in the return call restores that caller's own state. It never
@@ -97,7 +105,10 @@ off by default), return screens show a control labeled **"DEMO — Advance to to
 time"**. It moves a server-side demo clock forward so the pair's arrival window opens now.
 - While the clock is advanced, every page shows a persistent banner ("DEMO CLOCK
   +23 h 58 m — not real time") and a "Reset demo clock" control.
-- It's available identically to Yes and No callers once they've chosen.
+- It's shown to callers who chose Yes, on the instructions and waiting views.
+- *Demo-mode limitation:* the demo clock is global to the test server, and its banner is
+  visible on every page. So in demo mode, a No caller who reloads may infer that a Yes caller
+  advanced it. Demo mode is for judging and isn't privacy-preserving.
 - It exercises the same rules: both must have chosen Yes and both must be present for the
   single ring. The window still governs the start. Decline and no-show still look identical.
 - The choice period stays on real time, so advancing can't cut short the other caller's
@@ -172,13 +183,23 @@ the app remain possible clues.
 | The arrival window governs when the call can start; a pair connecting in minute 14 still gets their conversation | FR-R6 |
 | Same instructions for every Yes; ring once on mutual opt-in plus mutual presence; refresh restores own state; decline and no-show identical; demo clock exercises the same rules | FR-R3, FR-R5, FR-R7, FR-R10, FR-R11 |
 
-## 8. Open questions (original wording; status after the decisions in §7)
+## 8. Open questions: all settled (author, 2026-11-24)
 
-| # | Question (verbatim from the draft) | Status | Recommendation |
-|---|---|---|---|
-| 1 | Approve the NFR-2 exception in NFR-R1 (metadata-only persistence)? | **Settled**: approved, narrowed to the fields above | — |
-| 2 | Should a caller be able to return on a different device? That needs a short return code shown once, which is a second credential to protect. Not in this draft. | Open | No for the prototype. Same browser only, stated plainly in the instructions. |
-| 3 | Should a caller be able to change a choice before the deadline? Not in this draft. | Open | No. The choice is final once submitted. |
-| 4 | Minimum first-call length before the offer appears (e.g. 60 s)? Not in this draft. | Open | No minimum for the prototype. The server-observed connection (FR-R1) is the requirement. |
-| 5 | The single line: a return call and a new first call can't run at the same time. Is "line busy" acceptable for the demo, or should rooms be per call (worker change)? | Open | "Line busy" for the demo. Per-call rooms later. |
-| 6 | The neutral outcome wording. Proposed: "The other line didn't pick up tonight." | **Partly settled**: decline and no-show must look identical (FR-R7); only the wording remains | "The other line didn't pick up tonight." |
+| # | Question (verbatim from the draft) | Decision |
+|---|---|---|
+| 1 | Approve the NFR-2 exception in NFR-R1 (metadata-only persistence)? | Approved, narrowed to the NFR-R1 fields |
+| 2 | Should a caller be able to return on a different device? That needs a short return code shown once, which is a second credential to protect. Not in this draft. | Same browser profile for the prototype. Show "Come back using this browser" alongside the caller's local return time (FR-R4). |
+| 3 | Should a caller be able to change a choice before the deadline? Not in this draft. | The submitted choice is final. The caller can change the selection until they press Confirm choice (FR-R2). |
+| 4 | Minimum first-call length before the offer appears (e.g. 60 s)? Not in this draft. | Offer after any server-confirmed two-person connection. Time spent waiting alone doesn't qualify (FR-R1). |
+| 5 | The single line: a return call and a new first call can't run at the same time. Is "line busy" acceptable for the demo, or should rooms be per call (worker change)? | Line busy is fine for the demo. If another call occupies the line, the pair's ring attempt is preserved, and they can still ring if the line frees up while both are present and the window is open (FR-R5a). |
+| 6 | The neutral outcome wording. Proposed: "The other line didn't pick up tonight." | "Tonight's return window has closed." (FR-R7) |
+
+**Ring rule (author, 2026-11-24):** at most one ring attempt per pair; both chose Yes and are
+present when it starts; refreshes and status checks resume the same attempt with its original
+timeout; a ring started in minute 14 can be answered after the window closes; once it expires,
+the attempt is finished (FR-R5, FR-R6).
+
+**Same-profile note (implementation):** browser storage is shared by every tab of one profile.
+To let a tester run both callers in one profile, the browser keeps each line separately, and
+each tab remembers which line it is. A new tab with more than one line asks "Which caller are
+you?" by the nickname the tab itself stored. Nicknames stay in the browser, never on the server.

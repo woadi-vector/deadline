@@ -58,6 +58,24 @@ export async function operatorPresent(): Promise<boolean> {
   }
 }
 
+/**
+ * Are all of these caller identities in the playout room at the same time? The server's own
+ * observation; a client's claim never counts (return-call spec FR-R1).
+ */
+export async function allInPlayout(identities: string[]): Promise<boolean> {
+  const wsUrl = process.env.NEXT_PUBLIC_LIVEKIT_URL;
+  if (!wsUrl || identities.length === 0) return false;
+  const { apiKey, apiSecret } = getCredentials();
+  const host = wsUrl.replace(/^ws(s?):\/\//, "http$1://");
+  try {
+    const svc = new RoomServiceClient(host, apiKey, apiSecret);
+    const present = new Set((await svc.listParticipants(PLAYOUT_ROOM)).map((p) => p.identity));
+    return identities.every((id) => present.has(id));
+  } catch {
+    return false;
+  }
+}
+
 export type CallerTokens = {
   identity: string;
   nickname: string;

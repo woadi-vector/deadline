@@ -12,7 +12,7 @@ a feature is added. Last audited: 2026-11-07 (second pass).
 | Crew | Not used | — |
 | Custom agents | Not used | No `.kiro/agents/`. |
 | Hooks | **Used**: firing observed and logged | `.kiro/hooks/worker-fast-tests-on-save.json`, `.kiro/hook-runs.log` (see below) |
-| Specs | **Used**: spec-driven development in a Vibe session (not the guided Spec workflow) | `.kiro/specs/anonymous-call/` (built); `.kiro/specs/return-call/` (draft, not implemented) (see below) |
+| Specs | **Used**: spec-driven development in a Vibe session (not the guided Spec workflow) | `.kiro/specs/anonymous-call/` (built); `.kiro/specs/return-call/` (prototype built locally, verified on the mock) (see below) |
 | Steering | **Used** | `.kiro/steering/`: 3 files, observed loaded into the agent's context (see below) |
 | MCP | Not used (deferred by the author) | No workspace or user `mcp.json`. |
 | Property-based testing | **Used**: found 4 real bugs, 2 of them silent leaks | `tests/test_properties.py`, `docs/evidence/pbt-run-*.txt` (see below) |
@@ -300,3 +300,14 @@ Attribution is kept honest: "Kiro found" vs "the author caught in review; Kiro f
   acceptance tests and 6 scenarios. Open question 1 settled, 6 partly settled, 2–5 open.
   Still not implemented. Live test 6 closed as recorded, with individual outcomes left
   unconfirmed.
+- 2026-11-24: return-call prototype **built from the spec** after the author settled the open
+  questions. It uses pure rules with 13 unit tests (`client/tests/returnLogic.test.mts`, node:test)
+  and a two-path E2E (`tools/e2e/return-call.mjs`, 13/13, separate browser sessions on the mock
+  STT): both return and complete a second call; one returns alone and sees "Tonight's return
+  window has closed." It includes the busy-line and refresh-during-ring checks. Regression:
+  diag-check 16/16, isolation 10/10. The spec's `tasks.md` records per-acceptance-test status,
+  including tests not run (corrupt store, timing measurement, flag-off 404). Bugs Kiro found
+  while testing and fixed: a byte-order mark it had written into `tsconfig.json` (Next refused
+  to parse it); an `Intl.DateTimeFormat` option combination that threw and blanked the page; a
+  refreshed ending recomputed from the wrong clock; and the mock worker exiting after its own
+  300 s test window. Evidence: `docs/evidence/return-call-prototype.txt`.

@@ -289,3 +289,17 @@ body {
   margin: 2px 0;
   color: var(--ink);
 }
+
+/* Return call (milestone 2 prototype) */
+.demobanner {
+  background: #f5d76e;
+  color: #2a2100;
+  border-radius: 8px;
+  padding: 8px 12px;
+  font-weight: 600;
+  text-align: center;
+}
+.demobox { margin-top: 10px; display: grid; gap: 4px; justify-items: center; }
+.choice { display: flex; gap: 18px; justify-content: center; margin: 10px 0; }
+.choice label { display: flex; gap: 6px; align-items: center; cursor: pointer; }
+.status.return { display: grid; gap: 8px; justify-items: center; }

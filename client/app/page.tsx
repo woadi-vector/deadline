@@ -14,6 +14,31 @@ import {
   stopRinging,
   trackLevelMeter,
 } from "@/lib/phoneAudio";
+import {
+  closedMessage,
+  removeLine,
+  resolveActive,
+  returnPost,
+  saveLine,
+  setActive,
+  updateLine,
+  type Line,
+} from "@/lib/returnMemory";
+import ReturnPanel, { type Demo } from "./ReturnPanel";
+
+/** Token reply shared by a first call (/api/token) and a return call (/api/return/answer). */
+type CallTokens = {
+  livekitUrl: string;
+  ingestToken: string;
+  playoutToken: string;
+  relayTest?: boolean;
+  toneTest?: boolean;
+  identity: string;
+  operatorIdentity: string;
+};
+
+const SEEN_MS = 4000; // first-call heartbeat; the server checks co-presence itself
+const IN_CALL_STATUS_MS = 4000; // return call: keep presence and notice the partner hanging up
 
 type Status =
   | "idle"
@@ -98,6 +123,13 @@ export default function Home() {
   const [tonePeak, setTonePeak] = useState<number | null>(null);
   const [ctxState, setCtxState] = useState("not created");
   const [diag, setDiag] = useState<RemoteDiag>(EMPTY_DIAG);
+  // Return call: this tab's own line (from browser memory), or a choice of lines when one
+  // browser profile holds more than one caller (spec requirements §8, same-profile note).
+  const [activeLine, setActiveLine] = useState<Line | null>(null);
+  const [lineChoices, setLineChoices] = useState<Line[]>([]);
+  const [demo, setDemo] = useState<Demo>({ enabled: false, offsetMs: 0 });
+  const callModeRef = useRef<"first" | "return">("first");
+  const activeLineRef = useRef<Line | null>(null);
 
   const ingestRef = useRef<Room | null>(null);
   const playoutRef = useRef<Room | null>(null);
@@ -310,52 +342,13 @@ export default function Home() {
     }
   }, []);
 
-  const pickUp = useCallback(async () => {
-    const name = nickname.trim();
-    if (!name) {
-      setError("Choose a nickname first.");
-      return;
-    }
-    // Unlock audio inside the click, before any await: needed for the ringtone and
-    // so later remote playback isn't blocked by the autoplay policy.
-    ensureContext();
-    void audioRef.current?.play().catch(() => {});
+  /** Join the two rooms with issued tokens. Same path for a first call and a return call. */
+  const connectCall = useCallback(async (tokens: CallTokens) => {
+    const { livekitUrl, ingestToken, playoutToken, relayTest: rt, toneTest: tt, identity, operatorIdentity } = tokens;
     setError(null);
     hangingUpRef.current = false;
     lastPlayErrorRef.current = null;
     setStatus("connecting");
-
-    let res: Response;
-    try {
-      res = await fetch("/api/token", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ nickname: name }),
-      });
-    } catch {
-      setError("Couldn't reach the switchboard. Is the app running?");
-      setStatus("idle");
-      return;
-    }
-    if (res.status === 503) {
-      setStatus("unavailable");
-      return;
-    }
-    if (!res.ok) {
-      const body = await res.json().catch(() => ({}));
-      setError(body.error ?? "Couldn't issue a line credential.");
-      setStatus("idle");
-      return;
-    }
-    const {
-      livekitUrl,
-      ingestToken,
-      playoutToken,
-      relayTest: rt,
-      toneTest: tt,
-      identity,
-      operatorIdentity,
-    } = await res.json();
     setRelayTest(Boolean(rt));
     setToneTest(Boolean(tt));
 
@@ -505,7 +498,101 @@ export default function Home() {
     // Re-check liveness every second so a silent worker crash is noticed.
     tickRef.current = window.setInterval(evaluate, 1000);
     evaluate();
-  }, [nickname, teardown, operatorUnavailable, refreshOutputs]);
+  }, [teardown, operatorUnavailable, refreshOutputs]);
+
+  const selectLine = useCallback((line: Line | null) => {
+    activeLineRef.current = line;
+    setActiveLine(line);
+    setActive(line?.lineKey ?? null);
+  }, []);
+
+  /** First call: get tokens (and this caller's line key), then connect. */
+  const pickUp = useCallback(async () => {
+    const name = nickname.trim();
+    if (!name) {
+      setError("Choose a nickname first.");
+      return;
+    }
+    // Unlock audio inside the click, before any await: needed for the ringtone and
+    // so later remote playback isn't blocked by the autoplay policy.
+    ensureContext();
+    void audioRef.current?.play().catch(() => {});
+    setError(null);
+    setStatus("connecting");
+
+    let res: Response;
+    try {
+      res = await fetch("/api/token", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ nickname: name }),
+      });
+    } catch {
+      setError("Couldn't reach the switchboard. Is the app running?");
+      setStatus("idle");
+      return;
+    }
+    if (res.status === 503) {
+      setStatus("unavailable");
+      return;
+    }
+    if (res.status === 409) {
+      setError("The line is busy right now. Try again in a few minutes.");
+      setStatus("idle");
+      return;
+    }
+    if (!res.ok) {
+      const body = await res.json().catch(() => ({}));
+      setError(body.error ?? "Couldn't issue a line credential.");
+      setStatus("idle");
+      return;
+    }
+    const body = (await res.json()) as CallTokens & { lineKey?: string; callId?: string };
+    callModeRef.current = "first";
+    if (body.lineKey && body.callId) {
+      selectLine(saveLine({ lineKey: body.lineKey, nickname: name, callId: body.callId, phase: "first", savedAt: 0 }));
+    } else {
+      selectLine(null); // return store unavailable: the first call works without a return offer
+    }
+    await connectCall(body);
+  }, [nickname, connectCall, selectLine]);
+
+  /** First call over (hang-up or refresh): ask for this caller's return offer. */
+  const finishFirstCall = useCallback(
+    async (line: Line) => {
+      if (!line.callId) return;
+      try {
+        const res = await returnPost("/api/call/ended", line.lineKey, { callId: line.callId });
+        const r = res.ok ? ((await res.json()) as { view: string }) : { view: "closed" };
+        if (r.view === "choose") selectLine(updateLine(line.lineKey, { phase: "return", callId: undefined }));
+        else {
+          removeLine(line.lineKey); // no server-confirmed two-person call: nothing to offer
+          selectLine(null);
+        }
+      } catch {
+        /* offline: the server notices the absence and the next load asks again */
+      }
+    },
+    [selectLine],
+  );
+
+  /** Answer the return ring (or rejoin the return call after a refresh). */
+  const answerReturn = useCallback(
+    async (line: Line) => {
+      ensureContext();
+      void audioRef.current?.play().catch(() => {});
+      const res = await returnPost("/api/return/answer", line.lineKey, { nickname: line.nickname });
+      if (res.status === 503) {
+        setError("The operator isn't on the line yet. Your place is kept.");
+        return;
+      }
+      if (!res.ok) return; // the ring ended; the panel shows the outcome
+      callModeRef.current = "return";
+      setNickname(line.nickname);
+      await connectCall((await res.json()) as CallTokens);
+    },
+    [connectCall],
+  );
 
   const toggleMic = useCallback(async () => {
     const track = micTrackRef.current;
@@ -523,13 +610,81 @@ export default function Home() {
     }
   }, []);
 
+  /** After a return call (or a ring this caller answered) ends: record the caller's own outcome. */
+  const finishReturnCall = useCallback(
+    async (line: Line, notifyServer: boolean) => {
+      if (notifyServer) await returnPost("/api/return/hangup", line.lineKey).catch(() => undefined);
+      const cur = updateLine(line.lineKey, {}) ?? line;
+      const { done } = closedMessage(cur, Number.POSITIVE_INFINITY);
+      selectLine(updateLine(line.lineKey, { done }));
+      callModeRef.current = "first";
+    },
+    [selectLine],
+  );
+
   const hangUp = useCallback(async () => {
     hangingUpRef.current = true;
     setStatus("ended");
     await teardown();
+    const line = activeLineRef.current;
+    if (line && callModeRef.current === "return") await finishReturnCall(line, true);
+    else if (line && line.phase === "first") await finishFirstCall(line);
     // brief "call ended" beat, then return to idle
     window.setTimeout(() => setStatus("idle"), 1600);
-  }, [teardown]);
+  }, [teardown, finishFirstCall, finishReturnCall]);
+
+  // First call heartbeat: lets the server observe both callers connected together (FR-R1).
+  useEffect(() => {
+    const line = activeLine;
+    if (callModeRef.current !== "first" || !line?.callId || line.phase !== "first") return;
+    if (status !== "ringing" && status !== "connected" && status !== "reconnecting") return;
+    const beat = () => void returnPost("/api/call/seen", line.lineKey, { callId: line.callId }).catch(() => undefined);
+    beat();
+    const id = window.setInterval(beat, SEEN_MS);
+    return () => window.clearInterval(id);
+  }, [status, activeLine]);
+
+  // Return call in progress: mark it reached, keep presence, notice the partner hanging up.
+  useEffect(() => {
+    const line = activeLine;
+    if (callModeRef.current !== "return" || !line) return;
+    if (status === "connected" && !line.reachedCall) selectLine(updateLine(line.lineKey, { reachedCall: true }));
+    if (status !== "ringing" && status !== "connected" && status !== "reconnecting") return;
+    const id = window.setInterval(async () => {
+      try {
+        const res = await returnPost("/api/return/status", line.lineKey);
+        if (!res.ok) return;
+        const r = (await res.json()) as { view: string };
+        if (r.view === "closed" && !hangingUpRef.current) {
+          hangingUpRef.current = true; // the other caller hung up: the return call is over
+          setStatus("ended");
+          await teardown();
+          await finishReturnCall(line, false);
+          window.setTimeout(() => setStatus("idle"), 1600);
+        }
+      } catch {
+        /* keep trying */
+      }
+    }, IN_CALL_STATUS_MS);
+    return () => window.clearInterval(id);
+  }, [status, activeLine, selectLine, teardown, finishReturnCall]);
+
+  // On load: restore this tab's own line. A refresh during a first call counts as its hang-up.
+  useEffect(() => {
+    const { line, choices } = resolveActive();
+    if (line?.phase === "first") void finishFirstCall(line);
+    else if (line) selectLine(line);
+    else setLineChoices(choices);
+    void fetch("/api/demo/clock", { method: "POST" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((c) => c && setDemo(c.demo))
+      .catch(() => undefined);
+  }, [finishFirstCall, selectLine]);
+
+  const resetDemo = useCallback(async () => {
+    const r = await fetch("/api/demo/reset", { method: "POST" }).catch(() => null);
+    if (r?.ok) setDemo((await r.json()).demo);
+  }, []);
 
   // cleanup on unmount
   useEffect(() => {
@@ -560,6 +715,15 @@ export default function Home() {
             REMOTE TONE TEST — you should hear a steady tone; no caller audio is relayed
           </p>
         )}
+        {demo.enabled && demo.offsetMs > 0 && (
+          <p className="demobanner" role="alert" data-testid="demo-banner">
+            DEMO CLOCK +{Math.floor(demo.offsetMs / 3_600_000)} h {Math.floor((demo.offsetMs % 3_600_000) / 60_000)} m — not
+            real time{" "}
+            <button className="btn ghost small" onClick={() => void resetDemo()}>
+              Reset demo clock
+            </button>
+          </p>
+        )}
 
         {/* audio sink for the worker's cleaned track */}
         <audio ref={audioRef} autoPlay className="sr-only" aria-hidden="true" />
@@ -571,7 +735,33 @@ export default function Home() {
           </div>
         )}
 
-        {onHook ? (
+        {onHook && activeLine?.phase === "return" && status !== "ended" ? (
+          <ReturnPanel
+            key={`${activeLine.lineKey}:${activeLine.done ?? ""}`}
+            line={activeLine}
+            ringerOn={ringerOn}
+            onAnswer={answerReturn}
+            onDemo={setDemo}
+            onFinished={() => {
+              removeLine(activeLine.lineKey);
+              selectLine(null);
+              setLineChoices([]);
+            }}
+          />
+        ) : onHook && !activeLine && lineChoices.length > 1 ? (
+          <div className="status" data-testid="line-picker">
+            <div className="state">Which caller are you?</div>
+            <p className="meta">This browser holds more than one line.</p>
+            {lineChoices.map((l) => (
+              <button key={l.lineKey} className="btn ghost small" onClick={() => selectLine(l)}>
+                {l.nickname}
+              </button>
+            ))}
+            <button className="btn ghost small" onClick={() => setLineChoices([])}>
+              A new caller
+            </button>
+          </div>
+        ) : onHook ? (
           <>
             <div className="field">
               <label htmlFor="nick">Your nickname for this line</label>
