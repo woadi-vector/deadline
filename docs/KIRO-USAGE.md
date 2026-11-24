@@ -293,3 +293,10 @@ Attribution is kept honest: "Kiro found" vs "the author caught in review; Kiro f
   tests run.** It lists an NFR-2 exception (metadata-only persistence) and six open
   questions for the author. Live test 6 recorded: the joined-email hypothesis for test 5
   wasn't supported.
+- 2026-11-24: return-call spec revised with the author's decisions: minimal temporary storage
+  (opaque IDs, choices, schedule, expiry; deleted when the opportunity ends, at times that
+  don't reveal a choice); configurable timing (30 min to choose, return 24 h after hang-up,
+  15-min arrival window that governs only the start); local-time display; ring once. Now 22
+  acceptance tests and 6 scenarios. Open question 1 settled, 6 partly settled, 2–5 open.
+  Still not implemented. Live test 6 closed as recorded, with individual outcomes left
+  unconfirmed.

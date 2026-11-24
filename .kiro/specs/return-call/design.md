@@ -1,193 +1,189 @@
-# Return Call — Design (draft for review)
+# Return Call — Design (prototype; under review)
 
-> Implements `requirements.md` (FR-R#, NFR-R#, AC-R#). Draft, not approved, nothing built.
-> Reuses milestone 1 unchanged for the audio path: two-room token grants, the relay worker,
-> fail-closed redaction, and the operator-presence check. Everything new lives in the Next.js
-> server (API routes plus one small server-only store) and the client page.
+> Implements `requirements.md` (FR-R#, NFR-R#, AC-R#). Revised 2026-11-24 for the author's
+> decisions. Nothing built. The audio path reuses milestone 1 unchanged: two-room token grants,
+> the relay worker, fail-closed redaction, and the operator-presence check. Everything new is
+> in the Next.js server (API routes plus one server-only store) and the client page.
 
 ## 1. Overview
 
 ```
-first call (milestone 1)            choice                 return window
-  token route ──► call record ──► /api/return/choose ──► /api/return/status (poll + heartbeat)
-  (line busy,     (2 callers,       (yes/no, constant       ├─ waiting     (identical for every Yes)
-   line keys)      seen together)    response)              ├─ ringing     (only if both yes + both present)
-                                                            ├─ in_call     (/api/return/answer mints tokens)
-                                                            └─ ended       (neutral, at window end)
+first call (milestone 1)          choice (≤ 30 min)          arrival window (15 min, start only)
+ token route ──► call registry ──► /api/return/choose ──► /api/return/status  (poll = heartbeat)
+ (line busy,      (2 caller IDs,     (same reply for          ├─ instructions / waiting   (same for every Yes)
+  line keys)       seen together)     every Yes)               ├─ ringing   (once: both Yes + both present)
+                                                               ├─ in_call   (lasts until hang-up)
+                                                               └─ closed    (No, unknown, or deleted record)
+ client keeps its OWN return state in localStorage → shows the neutral outcome after the window
 ```
 
-The server decides every state. The client only renders what `/api/return/status` returns,
-so the client can't infer anything the server doesn't send.
+The server decides every server-side state. The client renders the server's view, plus its
+own remembered choice and schedule. That memory lets it show the neutral outcome after the
+record is deleted, without the server revealing anything.
 
 ## 2. Components
 
 | Component | Where | Role |
 |---|---|---|
-| Call registry | `client/lib/returnStore.ts` (server only) | The current first call (two slots), line-key hashes, "seen together" flag |
-| Pair store | same module; JSON file `client/.data/return-calls.json` (gitignored), atomic write | Pairs, choices, schedule, demo offset (NFR-R1 fields only) |
-| Presence | in-memory map in the same module | `lastSeen` per line-key hash; never persisted |
-| Clock | `client/lib/clock.ts` | `realNow()` and `lineNow() = realNow() + demoOffset`. Every rule names which one it uses. Tests inject both. |
+| Call registry | `client/lib/returnStore.ts` (server only) | The open first call: two caller IDs, "seen together" flag, hang-up time |
+| Pair store | same module; `client/.data/return-calls.json` (gitignored), atomic write | Pair records (§3), demo offset |
+| Presence | in-memory map in the same module | `lastSeen` per caller ID; expires after the presence timeout; never persisted |
+| Clock | `client/lib/clock.ts` | `realNow()`, `lineNow() = realNow() + demoOffset`. Every rule names its clock; tests inject both. |
+| Config | `client/lib/returnConfig.ts` | `RETURN_CHOICE_MINUTES=30`, `RETURN_DELAY_MINUTES=1440`, `RETURN_WINDOW_MINUTES=15`, `RETURN_RING_SECONDS=45`, `RETURN_PRESENCE_SECONDS=15`. Read once per pair at creation, and copied into the record as instants (§3). |
 | API routes | `client/app/api/return/*`, `client/app/api/demo/*` | §5 |
-| Return UI | `client/app/page.tsx` plus a small `ReturnPanel` component | Renders server state only |
+| Return UI | `client/app/page.tsx` plus a `ReturnPanel` component | Server views plus the caller's own local memory (§8) |
 
-The worker isn't changed. The return call uses the same rooms and grants (§7).
+The worker doesn't change.
 
-## 3. Data model (complete list of stored fields, NFR-R1)
+## 3. Stored record (complete; NFR-R1)
 
 ```ts
-type Choice = "yes" | "no";              // absent = not chosen yet
-interface Pair {
-  pairId: string;                        // random, not derived from identities
-  keyHashes: [string, string];           // sha256(lineKey), one per caller
-  nicknames: [string, string];           // chosen pseudonyms, display only
+type Choice = "yes" | "no";            // null = not chosen
+interface PairRecord {
+  pairId: string;                      // random 128-bit, opaque
+  callerIds: [string, string];         // sha256(lineKey); the key itself is never stored
   choices: [Choice | null, Choice | null];
-  firstCallStartedAt: number;            // real ms
-  firstCallEndedAt: number;              // real ms
-  choiceDeadline: number;                // real ms (= ended + 30 min); never demo time
-  scheduledAt: number;                   // line ms (= startedAt + 24 h, floored to the minute)
-  windowEnd: number;                     // line ms (= scheduledAt + 15 min)
-  ringingSince: number | null;           // line ms, while ringing
+  choiceDeadline: number;              // REAL ms: hang-up + choice period
+  returnAt: number;                    // LINE ms: hang-up + return delay
+  windowEnd: number;                   // LINE ms: returnAt + arrival window
+  expiresAt: number;                   // LINE or REAL ms per §7; the deletion time
+  // transient call state (only while ringing or connected):
+  ringStartedAt: number | null;        // LINE ms
   answered: [boolean, boolean];
-  callEndedAt: number | null;            // line ms, return call ended
-  purgeAt: number;                       // line ms, see §8
+  inCall: boolean;
 }
-interface StoreFile { pairs: Pair[]; demoOffsetMs: number }
+interface StoreFile { pairs: PairRecord[]; demoOffsetMs: number }
 ```
 
-Nothing else is written: no IPs, no user agents, no audio, no transcripts, no detector
-output. The store file is gitignored and outside `public/`.
+No nicknames, IPs, user agents, contact details, audio, transcripts, or detector output.
+The caller's display name for the return call comes from that caller's own browser when they
+answer, and isn't stored.
 
-## 4. Pair lifecycle (server state machine)
+## 4. Pair lifecycle (server)
 
 ```
-                     both seen together            hang-up (either)
-  [call open] ─────────────────────► [connected] ─────────────────► [choosing]
-                                                                      │  choices recorded
-                                                                      ▼
-                           lineNow ≥ scheduledAt              [scheduled]
-                    ┌────────────────────────────────────────────┘
-                    ▼
-               [window open] ── both yes AND both present AND operator present ──► [ringing]
-                    ▲   │                                                            │
-                    │   └── lineNow ≥ windowEnd ──► [ended: neutral]                 │
-                    │                                                                │
-                    └── ring timeout (45 s) or either absent ◄───────────────────────┤
-                                                                                     │ both answered
-                                                                              [in_call] ──► [ended: completed]
+[first call, both seen] ──hang-up──► [choosing]  (until choiceDeadline, REAL time)
+        │                                 │
+        │      neither chose Yes at deadline ──► DELETE (§7)
+        ▼                                 ▼
+                                  [scheduled]  (lineNow < returnAt)
+                                          │ lineNow ≥ returnAt
+                                          ▼
+       ┌──────────────────────────[window open]──── lineNow ≥ windowEnd, not ringing, not in call ──► DELETE
+       │                                  │ both Yes ∧ both present ∧ operator ∧ lineNow < windowEnd
+       │                                  ▼
+       │  ring timeout / a caller leaves [ringing]  (one ring; answering allowed until timeout,
+       └──────────── (if window open) ◄───┤          even past windowEnd)
+                     else DELETE          │ both answered
+                                          ▼
+                                     [in_call] ── hang-up ──► DELETE
 ```
 
-- A choice missing at `choiceDeadline` (real time) becomes "no" internally. Nothing is sent
-  to the partner when that happens.
-- The pair moves to `window open` / `ringing` / `ended` the same way regardless of the
-  choices. Only the **ring condition** reads both choices, and only inside the window.
+- A missing choice at `choiceDeadline` counts as No internally. Nothing is signalled to the partner.
+- **Ring once:** the ring condition is evaluated on every heartbeat. A ring is created only
+  if none is active (`ringStartedAt === null`), so refreshes and repeated heartbeats never
+  start a second one. A ring ends when it's answered, times out, or loses a caller. A new
+  ring is possible only if both are present again and `lineNow < windowEnd` (FR-R5,
+  interpretation to confirm).
+- **Window governs start (FR-R6):** only the transition into `ringing` checks `windowEnd`.
+  Answering checks only the ring timeout. `in_call` ignores the window.
 
 ## 5. API
 
-All routes are `POST` with JSON and `Authorization: Bearer <lineKey>`, except the demo routes,
-which need no key. Every reply includes `lineNow` and `demo: {enabled, offsetMs}` so the
-banner always reflects the server.
+All `POST` JSON with `Authorization: Bearer <lineKey>` (except `/api/token`). Every reply
+includes `lineNow` and `demo: {enabled, offsetMs}`.
 
-| Route | When | Reply (shape is fixed per view) |
+| Route | When | Reply |
 |---|---|---|
-| `/api/token` (existing, extended) | pick-up | Existing fields plus `lineKey` (first call only). Third caller during an open call: `409 line_busy`. |
-| `/api/call/seen` | every 5 s while connected (first call) | `{ok:true}`. The server checks LiveKit (RoomService) and marks the call `connected` once both identities are in the playout room together. Rate-limited to one LiveKit query per call per 5 s. |
-| `/api/return/offer` | after hang-up | `{view:"choose", deadline}` if the call was `connected`, else `{view:"none"}` |
-| `/api/return/choose` | Yes or No pressed | Yes: `{view:"instructions", scheduledAt, windowMinutes, partnerNickname}`. No: `{view:"closed"}`. **Built only from the caller's own record and the pair schedule.** |
-| `/api/return/status` | every 5 s on any return screen (doubles as the presence heartbeat) | One of the views in §6 |
-| `/api/return/answer` | Answer pressed while `ringing`, or a reconnect during `in_call` | Milestone-1 `callerTokens()` output, only when the view is `ringing` or `in_call`, the operator is present, and the key matches |
-| `/api/demo/advance` | demo button | `404` unless `DEMO_CONTROLS=1`. Sets `demoOffsetMs` so that `lineNow = scheduledAt` for the caller's pair (never moves the clock backward). Needs the caller's key, so it only works for a real pair. |
-| `/api/demo/reset` | demo button | `404` unless enabled. `demoOffsetMs = 0`. |
+| `/api/token` (extended) | first pick-up | Existing fields plus `lineKey`. A third caller during an open call gets `409 line_busy`. |
+| `/api/call/seen` | every 5 s during the first call | `{ok:true}`. The server checks LiveKit (RoomService) and marks the call "seen together" when both identities are in the playout room together. Rate-limited per call. |
+| `/api/call/ended` | hang-up (also inferred server-side when both have left) | `{ok:true}`. Records the hang-up time once and creates the pair record. |
+| `/api/return/offer` | after hang-up | `{view:"choose", choiceDeadline}` for a seen-together call, else `{view:"closed"}` |
+| `/api/return/choose` | Yes or No | Yes: `{view:"instructions", returnAt, windowEnd}`. No: `{view:"closed"}`. Built only from the caller's own half and the schedule. |
+| `/api/return/status` | every 5 s on return screens (heartbeat) | A view from §6 |
+| `/api/return/answer` | Answer while `ringing`; reconnect while `in_call` | Milestone-1 `callerTokens(displayName)` output, only if the view is `ringing` or `in_call`, the operator is present, and the key matches |
+| `/api/return/hangup` | return call ends | `{view:"closed"}`; deletes the record |
+| `/api/demo/advance` | demo button | `404` unless `DEMO_CONTROLS=1`. With a valid key, sets `demoOffsetMs` so `lineNow = returnAt` of the caller's pair; never moves backward. |
+| `/api/demo/reset` | demo button | `404` unless enabled; sets `demoOffsetMs = 0` |
 
-## 6. Views returned by `/api/return/status`, and the privacy rule
+## 6. Views and the privacy rule
 
-| View | Shown to | Condition | Reveals about the partner |
+| View | To | Condition | Reveals about the partner |
 |---|---|---|---|
-| `choose` | caller who hasn't chosen | `realNow < choiceDeadline` | nothing |
-| `instructions` | Yes caller | `lineNow < scheduledAt` | nothing |
-| `waiting` | Yes caller | window open, not ringing | nothing |
-| `operator_unavailable` | Yes caller | both yes, both present, no operator | that a call could happen (see the note below) |
-| `ringing` | Yes caller | both yes, both present, operator present | mutual yes (by design) |
-| `in_call` | Yes caller | both answered | mutual yes |
-| `ended_neutral` | Yes caller | `lineNow ≥ windowEnd` with no completed call | nothing |
-| `ended_completed` | Yes caller | the return call took place | already known |
-| `closed` | No caller, or a caller whose deadline passed without a choice | always | nothing |
+| `choose` | not chosen | `realNow < choiceDeadline` | nothing |
+| `instructions` | Yes | `lineNow < returnAt` | nothing |
+| `waiting` | Yes | window open, no active ring | nothing |
+| `operator_unavailable` | Yes | both Yes, both present, no operator | what a ring would reveal |
+| `ringing` | Yes | active ring | mutual yes (by design) |
+| `in_call` | Yes | both answered | mutual yes |
+| `closed` | No caller, unknown key, or deleted record | always | nothing (identical bytes in all three cases) |
 
-**Privacy rule (FR-R3, FR-R7).** Code that builds `instructions`, `waiting` and
-`ended_neutral` may read only the caller's own fields, the schedule, and `lineNow`. It must
-not read the partner's choice or presence. It's implemented as a separate function with no
-access to the partner's half of the record, and a unit test enforces that (AT-R2). The ring
-check is the only place that reads both halves, and it emits only `ringing`.
+**Privacy rule.** The functions that build `choose`, `instructions`, `waiting` and `closed`
+receive only the caller's own half of the record, the schedule, and the clocks. They can't
+read the partner's choice or presence, and a unit test enforces that (AT-R2). The ring check is
+the only code that reads both halves; it outputs only `ringing` or `operator_unavailable`.
+Every view is computed from one record read, without awaiting anything partner-dependent.
 
-`operator_unavailable` note: this view does reveal mutual yes and presence. That's the same
-information a ring would reveal, so it's acceptable. It also stops a mutual pair from
-waiting silently with the worker down.
+## 7. Deletion (NFR-R2)
 
-Timing: every view is computed in constant time from one record read. `choose` writes the
-choice and replies without waiting for, or touching, the partner's record state. The neutral
-outcome appears at `windowEnd` for everyone; there's no early end on decline.
+| Situation | Deleted at | Why it's safe |
+|---|---|---|
+| Neither chose Yes | `choiceDeadline` (real) | No Yes caller exists to notice. A No caller gets `closed` before and after deletion, the same bytes. |
+| Any caller chose Yes, no call started | `windowEnd` (line), or the end of an active ring that began before `windowEnd` | Same time whatever the partner chose |
+| Return call happened | at `/api/return/hangup`, or when both leave the rooms | The opportunity is over for both |
 
-## 7. Return call audio path
+A sweep runs on every request. There's no grace period after the window; the client's own
+memory covers late visitors (§8).
 
-`/api/return/answer` calls the existing `callerTokens(nickname)`. Grants are unchanged:
-ingest `canPublish=true, canSubscribe=false`; playout `canPublish=false, canSubscribe=true,
-canPublishData=false`. It requires `operatorPresent()`. The worker sees two ordinary callers
-in the same rooms, so redaction, fail-closed holds, and isolation are identical to milestone
-1. While the return call is `in_call`, the token route answers new first-call pick-ups with
-`409 line_busy` (single line, open question 5).
+## 8. Client memory, local time, refresh
 
-## 8. Presence, refresh, and timeouts
+- **localStorage**, the caller's own data only: `lineKey`, own choice, `returnAt`,
+  `windowEnd`, and whether this caller reached `in_call`. Never anything about the partner.
+- **Local time (FR-R4):** the server sends `returnAt` as an epoch instant. The page formats
+  it with `Intl.DateTimeFormat(undefined, {dateStyle:"full", timeStyle:"short",
+  timeZoneName:"short"})`, so each browser shows its own zone. The window is shown as
+  "from 10:17 PM to 10:32 PM CST".
+- **Refresh:** on load, the page calls `/api/return/status` and renders it. If the server
+  says `closed` but local memory says "chose Yes":
+  - after `windowEnd`, without reaching a call: it shows the neutral outcome;
+  - after a completed call: it shows "Call ended".
+  - Before `windowEnd`, a `closed` can only mean the key was lost or the store was reset.
+    It shows "We couldn't find your place on the line" (the same for every case).
+- **Presence across refresh:** under the presence timeout, presence and any active ring
+  survive. Longer, the caller is absent until the page is back, and the ring ends per §4.
 
-- **Heartbeat:** `/api/return/status` updates `lastSeen[keyHash] = realNow()` in memory.
-  Present means `realNow() − lastSeen ≤ 15 s`. Presence is never written to disk.
-- **Refresh:** the line key is in `localStorage["deadline.lineKey"]`. On load the page calls
-  `/api/return/status` and renders the returned view: choosing, waiting, ringing, or in call.
-  - A refresh under 15 s keeps presence, so a ring in progress continues.
-  - In `in_call`, the page calls `/api/return/answer` again for fresh tokens. The tokens use
-    the milestone-1 identity scheme, so the reconnect path is unchanged.
-- **Ring timeout:** if `ringingSince` is older than 45 s without both answers, or either
-  caller drops out, the pair goes back to `window open`. Both see `waiting`.
-- **Server restart:** pairs reload from the file; presence starts empty, and callers reappear
-  on their next heartbeat (≤ 5 s).
-- **Purge:** `purgeAt = min(windowEnd, callEndedAt) + 10 min` (line time). A sweep on every
-  request deletes expired pairs. After purge, a key gets `{view:"closed"}`.
-- **Lost key** (site data cleared, other browser): the caller can't return and gets
-  `{view:"none"}`. The instructions say so (open question 2).
+## 9. Demo clock
 
-## 9. Demo clock ("Advance to tomorrow")
-
-- `lineNow = realNow + demoOffsetMs`, with one offset for the whole server (single line).
-  It's stored in the store file so a restart doesn't silently undo it.
-- **Uses line time:** `scheduledAt`, `windowEnd`, ring timeout, `purgeAt`.
-- **Uses real time:** `choiceDeadline` and presence. So advancing can't expire the
-  partner's choice, and it can't fake presence.
-- The button appears on `instructions`, `waiting` and `closed` (identically for Yes and No
-  callers) only when `DEMO_CONTROLS=1`, and only after the caller has chosen. Label:
-  **"DEMO — Advance to tomorrow's call time"**, with a one-line explanation: "Moves this test
-  server's clock forward. Both callers must still choose Yes and come back."
-- While `demoOffsetMs > 0`, every page shows a yellow banner, "DEMO CLOCK +Hh Mm — not real
-  time", with a "Reset demo clock" control.
-- It never changes choices, presence, or the ring condition.
+- `lineNow = realNow + demoOffsetMs`; one offset for the whole server (single line).
+  Persisted with the store.
+- **Line time** applies to `returnAt`, `windowEnd`, the ring timeout, and deletion at window end.
+- **Real time** applies to `choiceDeadline` and presence.
+- Control label: **"DEMO — Advance to tomorrow's call time"**, with "Moves this test server's
+  clock forward. Both callers must still choose Yes and come back." It's shown identically
+  on `instructions`, `waiting`, and `closed` once the caller has chosen, and only when
+  `DEMO_CONTROLS=1`.
+- Banner on every page while `demoOffsetMs > 0`: "DEMO CLOCK +H h M m — not real time",
+  plus "Reset demo clock".
+- Local-time display uses line time, so the return time shown matches the demo clock, and
+  the banner says so.
 
 ## 10. Failure modes
 
 | Case | Behavior |
 |---|---|
-| One caller declines | The partner sees `instructions`, then `waiting`, then `ended_neutral` at `windowEnd`, identical to a no-show |
-| One caller never returns | Same as above |
-| Both return, operator down | `operator_unavailable` until it comes back or the window ends |
-| Refresh while waiting | Same view restored; presence kept if under 15 s |
-| Refresh while ringing | Ring continues if under 15 s; otherwise ring stops, then rings again when present |
-| Store file unreadable or corrupt | Fail closed: return APIs answer 503, nothing rings, the first-call path still works. The broken file isn't deleted, for diagnosis. |
-| Line key reused by a third browser | It acts as that caller (a bearer token). Out of scope beyond hashing and a short life; noted in NFR-R3 |
+| One caller declines | The other sees `instructions`, then `waiting` until `windowEnd`, then the neutral outcome; identical to a no-show |
+| One caller never returns | Same |
+| Both present, worker down | `operator_unavailable`; rings if the worker returns before `windowEnd` |
+| Ring starts in minute 14 | Can be answered within the ring timeout past `windowEnd`; the call continues until hang-up |
+| Store unreadable or corrupt | Fail closed: return APIs answer 503, nothing rings, the first-call path still works |
+| Server restart | Records reload; presence is empty until the next heartbeat (≤ 5 s); an active ring ends and restarts if both are present and the window is open |
 
 ## 11. Testing strategy
 
-- **Unit (Node, injected clocks):** the state machine, views, privacy rule, timeouts, purge,
-  demo clock. These are fast and deterministic and cover most acceptance tests.
-- **API (route handlers, in-process):** response equality across partner choices, 404 when
-  the demo is off, `409 line_busy`, key checks.
-- **E2E (two Chrome windows, fake mic, mock STT, demo clock):** the full flow for each
-  scenario in `tasks.md`. The worker stays on the mock, so it's never billed.
-- **Isolation:** rerun `tests/test_isolation.py` plus a return-call variant (identical grants).
-- **Live (optional, authorized only):** one mutual-yes return call on real STT, if the author
-  wants it.
+- **Unit (Node, injected clocks and config):** lifecycle, views, privacy rule, ring-once,
+  start-only window, deletion timing, configuration.
+- **API (route handlers in-process):** byte equality across partner choices, `closed`
+  equality for No, unknown, and deleted keys, 404 when the demo is off, `409 line_busy`.
+- **E2E (two Chrome windows, fake mic, mock STT, demo clock, two different browser time
+  zones):** scenarios S1–S6 in `tasks.md`. The worker stays on the mock, so it's never billed.
+- **Isolation:** `tests/test_isolation.py` plus grant inspection of `/api/return/answer`.

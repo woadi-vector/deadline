@@ -345,7 +345,11 @@ separate words ("at", "dot", TLD).
   went out before the domain arrived, recorded as `leak:email`, and the buffered remainder masked.
   That's consistent with "cedar heard, rest static".
 - E1 and E3 were probably masked in full (no leak event inside a recognized span), so the
-  "cedar" heard most likely came from E2 or E4. To be confirmed by the author.
+  "cedar" heard most likely came from E2 or E4. **Unconfirmed.**
+
+**Closed 2026-11-24 by the author** with the listening report as recorded above. Which email
+line "cedar" was heard on, and the individual outcomes for F1–F3, N1 and N2, are left
+**unconfirmed**. They aren't reported as passes.
 - **The earlier explanation for test 5's silent miss (a joined "example.com") isn't supported
   by this run.** Spoken forms across a 4 s pause were already recognized by the old detector.
   The cause of test 5's miss remains unexplained. The joined-form support is extra coverage,
