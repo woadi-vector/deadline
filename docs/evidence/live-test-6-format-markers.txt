@@ -1,0 +1,43 @@
+﻿# Live test 6 (window listen-6, REAL Deepgram), 2026-11-24. Content-free lines only: email format markers
+# (A=at, D=dot, T=TLD word, @, ., t, _=other words), digit group lengths, rounded timing, event order, mask/leak kinds.
+# No token text, addresses, digits, transcripts, or audio. Speaker: caller-cedar (Maple muted). Full log stays local and gitignored.
+
+10:17:57,380 bridge INFO email-format [caller-cedar] #9 t=11.1-12.2s shape=D _ A _
+10:17:57,380 bridge INFO format [caller-cedar] #9 eos t=12.5s
+10:17:58,393 bridge INFO email-format [caller-cedar] #10 t=12.6-13.2s shape=D T
+10:17:58,393 bridge INFO format [caller-cedar] #10 eos t=13.6s
+10:17:58,466 bridge INFO pipeline event [caller-cedar]: mask:email
+10:18:07,463 bridge INFO email-format [caller-cedar] #16 t=22.3-22.5s shape=_ D
+10:18:07,463 bridge INFO format [caller-cedar] #16 eos t=22.6s
+10:18:13,545 bridge INFO email-format [caller-cedar] #20 t=26.7-28.2s shape=A _ D T
+10:18:13,545 bridge INFO format [caller-cedar] #20 eos t=28.7s
+10:18:13,548 bridge INFO pipeline event [caller-cedar]: leak:email
+10:18:15,267 bridge INFO pipeline event [caller-cedar]: mask:email
+10:18:22,662 bridge INFO email-format [caller-cedar] #26 t=36.3-37.6s shape=A _ D T
+10:18:22,717 bridge INFO pipeline event [caller-cedar]: mask:email
+10:18:24,216 bridge INFO format [caller-cedar] #27 eos t=39.3s
+10:18:35,292 bridge INFO email-format [caller-cedar] #35 t=50.0-50.3s shape=A
+10:18:35,293 bridge INFO format [caller-cedar] #35 eos t=50.4s
+10:18:36,744 bridge INFO email-format [caller-cedar] #36 t=51.0-51.5s shape=_ D T
+10:18:36,867 bridge INFO pipeline event [caller-cedar]: leak:email
+10:18:36,867 bridge INFO pipeline event [caller-cedar]: mask:email
+10:18:38,271 bridge INFO format [caller-cedar] #37 eos t=53.4s
+10:18:42,725 bridge INFO email-format [caller-cedar] #40 t=57.3-57.5s shape=_ A _
+10:18:42,725 bridge INFO format [caller-cedar] #40 eos t=57.9s
+10:18:49,511 bridge INFO email-format [caller-cedar] #45 t=64.0-64.2s shape=_ A _
+10:18:49,511 bridge INFO format [caller-cedar] #45 eos t=64.6s
+10:18:55,477 bridge INFO digits [caller-cedar] #49 t=70.4-70.6s shape=_ 1
+10:18:55,477 bridge INFO email-format [caller-cedar] #49 t=70.2-70.3s shape=_ A _
+10:18:55,477 bridge INFO format [caller-cedar] #49 eos t=70.6s
+10:18:56,985 bridge INFO digits [caller-cedar] #50 t=71.4-71.7s shape=_ 1 _
+10:18:56,985 bridge INFO format [caller-cedar] #50 eos t=72.1s
+10:19:05,004 bridge INFO digits [caller-cedar] #56 t=79.2-80.1s shape=_ 1 1 1
+10:19:05,004 bridge INFO format [caller-cedar] #56 eos t=80.1s
+10:19:06,465 bridge INFO digits [caller-cedar] #57 t=80.3-81.5s shape=1 1
+10:19:06,465 bridge INFO format [caller-cedar] #57 eos t=81.6s
+10:19:06,516 bridge INFO pipeline event [caller-cedar]: mask:prefix
+10:19:07,962 bridge INFO digits [caller-cedar] #58 t=82.1-83.0s shape=1 1
+10:19:07,962 bridge INFO format [caller-cedar] #58 eos t=83.1s
+10:19:08,143 bridge INFO pipeline event [caller-cedar]: mask:phone
+10:19:15,928 bridge INFO pipeline event [caller-cedar]: leak:intro
+10:19:18,444 bridge INFO pipeline event [caller-cedar]: mask:intro

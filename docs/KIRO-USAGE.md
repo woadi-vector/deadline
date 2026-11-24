@@ -12,7 +12,7 @@ a feature is added. Last audited: 2026-11-07 (second pass).
 | Crew | Not used | — |
 | Custom agents | Not used | No `.kiro/agents/`. |
 | Hooks | **Used**: firing observed and logged | `.kiro/hooks/worker-fast-tests-on-save.json`, `.kiro/hook-runs.log` (see below) |
-| Specs | **Used**: spec-driven development in a Vibe session (not the guided Spec workflow) | `.kiro/specs/anonymous-call/` (see below) |
+| Specs | **Used**: spec-driven development in a Vibe session (not the guided Spec workflow) | `.kiro/specs/anonymous-call/` (built); `.kiro/specs/return-call/` (draft, not implemented) (see below) |
 | Steering | **Used** | `.kiro/steering/`: 3 files, observed loaded into the agent's context (see below) |
 | MCP | Not used (deferred by the author) | No workspace or user `mcp.json`. |
 | Property-based testing | **Used**: found 4 real bugs, 2 of them silent leaks | `tests/test_properties.py`, `docs/evidence/pbt-run-*.txt` (see below) |
@@ -204,8 +204,9 @@ Attribution is kept honest: "Kiro found" vs "the author caught in review; Kiro f
 9c. **Author found by ear (live test 5); Kiro diagnosed:** an email after a 4 s pause was heard
    in full, and the worker logged nothing. Kiro identified this as a silent detector miss, not
    the documented after-holdback limitation. It showed offline that the old detector handled
-   spoken forms across the pause but missed joined forms ("example.com"), pointing to the
-   likely cause (unconfirmed; transcripts are never logged). The author specified the fix's
+   spoken forms across the pause but missed joined forms ("example.com"), and proposed that
+   as the likely cause. **Live test 6 didn't support that:** every email came through as
+   separate words, so test 5's miss remains unexplained. The author specified the fix's
    scope, the separation of recognition and audio-protection tests, the false-positive checks,
    and the documentation rule that missing `leak:` events prove nothing.
 10. **Author caught in review; Kiro fixed:** missing STT silently defaulted to unredacted relay
@@ -286,3 +287,9 @@ Attribution is kept honest: "Kiro found" vs "the author caught in review; Kiro f
   in the hook's fast runner. Steering `worker-pipeline.md` gained three rules: no `leak:`
   event is not evidence of safety, the email diagnostic is marker-only, and recognition tests
   stay separate from audio-protection tests.
+- 2026-11-24: second spec drafted, `.kiro/specs/return-call/`: requirements, design, and tasks
+  with 16 acceptance tests and 5 end-to-end scenarios. Written by the agent in the same
+  Vibe session from the author's request. **Draft only: not reviewed, nothing implemented, no
+  tests run.** It lists an NFR-2 exception (metadata-only persistence) and six open
+  questions for the author. Live test 6 recorded: the joined-email hypothesis for test 5
+  wasn't supported.

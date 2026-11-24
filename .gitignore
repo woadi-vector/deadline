@@ -45,3 +45,6 @@ tools/e2e/.worker-stopped
 
 # hypothesis example database
 .hypothesis/
+
+# return-call metadata store (milestone 2 draft; metadata only, never audio or transcripts)
+client/.data/

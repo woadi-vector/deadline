@@ -313,3 +313,41 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools\live\start-live-window
 ```
 
 **Budget:** 23.642 min used (est. $0.182). This window adds at most about $0.077, for at most about $0.26 of the $1 cap. It's a local estimate; Deepgram has no hard cap.
+
+## Results: run of 2026-11-24 (window `listen-6`, used): email formats
+
+**Usage:** 23.642 → 26.845 min (est. $0.182 → $0.207 of the $1 cap). The original window record is unchanged.
+**Evidence:** `docs/evidence/live-test-6-format-markers.txt` (content-free). A raw-content scan of the
+full log found no script words. Every "cedar" is the caller label `caller-cedar`.
+**Delay (Cedar, worker hold only):** 5 s averages 2.6–3.5 s; maximum 4.3 s.
+
+### Observed: author's report
+- "cedar" heard, then **the rest of the email address static from there**, including on the pause lines.
+- Other lines weren't reported individually.
+
+### Observed: worker log (matched to the script by order)
+
+| Line | Format markers | Events |
+|---|---|---|
+| E1 no pause | `D _ A _`, `D T` | `mask:email` (no leak) |
+| E2 4 s pause before "at" | `_ D` … `A _ D T` | `leak:email`, `mask:email` |
+| E3 "…at example dot org" | `A _ D T` | `mask:email` (no leak) |
+| E4 "cedar" … 4 s … "at example dot com" | `A`, `_ D T` | `leak:email`, `mask:email` |
+| F1–F3 harmless "at" | `_ A _` ×3 | none |
+| N1 phone | `1 1 1`, `1 1`, `1 1` | `mask:prefix`, `mask:phone` |
+| N2 name | — | `leak:intro`, `mask:intro` |
+
+**No email in this run contained "@" or a joined dotted token.** Every address came through as
+separate words ("at", "dot", TLD).
+
+### Inferred (not observed)
+- The two pause lines behaved as the documented limitation predicts: the start of the address
+  went out before the domain arrived, recorded as `leak:email`, and the buffered remainder masked.
+  That's consistent with "cedar heard, rest static".
+- E1 and E3 were probably masked in full (no leak event inside a recognized span), so the
+  "cedar" heard most likely came from E2 or E4. To be confirmed by the author.
+- **The earlier explanation for test 5's silent miss (a joined "example.com") isn't supported
+  by this run.** Spoken forms across a 4 s pause were already recognized by the old detector.
+  The cause of test 5's miss remains unexplained. The joined-form support is extra coverage,
+  not a demonstrated fix.
+- `leak:intro` beside `mask:intro` was a 1-sample edge in earlier analyses; not measured here.
