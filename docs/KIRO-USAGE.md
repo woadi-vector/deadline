@@ -189,6 +189,14 @@ Attribution is kept honest: "Kiro found" vs "the author caught in review; Kiro f
    Kiro also noticed that no phone number was recognized as complete (no `mask:phone`), so only
    the experimental prefix rule had covered them. That remains open. The fix (author chose
    option a) is verified offline only.
+9b. **Author found by ear (live test 4); Kiro reproduced and fixed:** an email's local part was
+   heard before masking began. Kiro reproduced it offline (the new regression test R21 fails
+   on the old code) and traced it to the end-of-speech shortcut. The author chose to remove
+   the shortcut. While reproducing it, Kiro found a second, silent bug: the email span covered
+   only the one word before "at", so "cedar dot" was never flagged. Kiro also found that some
+   `leak:` events are 1-sample rounding edges, not audible escapes. The limitation that no
+   fixed buffer protects across long pauses was the author's requirement to document; Kiro
+   measured it (R23, probe evidence).
 10. **Author caught in review; Kiro fixed:** missing STT silently defaulted to unredacted relay
    (now fail-closed); end-of-speech released audio up to the cursor (now bounded to the
    provider-confirmed interval, test R14); an instruction to set a Deepgram spend cap was wrong
@@ -254,3 +262,8 @@ Attribution is kept honest: "Kiro found" vs "the author caught in review; Kiro f
   (group lengths, timing, order only). It's guarded by `tests/test_digit_shape.py` (with a
   Hypothesis property, D3), which was added to the hook's fast suite. Verified on the local
   mock (`docs/evidence/digit-shape-mock-run.txt`): no raw digits or words in the log.
+- 2026-11-23: steering `worker-pipeline.md` replaced its end-of-speech rules with "end of
+  speech never bypasses the holdback" and a "don't overstate the buffer" rule. The property
+  harness now ends with real trailing silence instead of an end-of-speech flush (i1 still
+  checks nothing gets stuck). New regression tests R21–R24 (email/name split across
+  utterances, the after-holdback limitation, email local part).

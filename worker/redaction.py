@@ -1,13 +1,18 @@
 ﻿"""Bounded audio buffer + release scheduler gated by completed detection.
 
-CORRECTED EOS MODEL (items 1-2):
-  An END_OF_SPEECH event bounds release to the provider-confirmed utterance end,
-  NOT to the current audio cursor. The event carries eos_end_time (the last
-  committed word's end). We set _confirmed_boundary = that timestamp. drain()
-  releases up to max(watermark - holdback, confirmed_boundary). Audio buffered
-  after the confirmed boundary (newer, unchecked speech) remains held. This
-  prevents an endpoint for utterance A from releasing utterance B that was
-  already in the buffer.
+RELEASE MODEL (2026-11-23):
+  drain() releases only up to watermark - holdback. The watermark is the end of the
+  provider-confirmed processed interval, and detection has already run on it. END_OF_SPEECH
+  doesn't release anything early. (It used to release up to the utterance end, which let
+  an email's local part out before "at" arrived in the next utterance; live test 4.)
+  Silent final results keep advancing the watermark, so the last words of an utterance
+  release once the holdback has passed.
+
+LIMITATION (fixed buffer):
+  An identifier completed more than one holdback after its first part (e.g. the speaker
+  pauses longer than 2.5 s mid-email) can still escape. The first part was already released
+  as ordinary speech. The pipeline records this as leak:/miss: but can't undo it. The
+  holdback reduces exposure; it doesn't guarantee protection across longer pauses.
 
 PROVISIONAL PREFIX PROTECTION (item 4):
   A run of digit-words that reaches potential_min (default 3) but not min_digits
@@ -108,22 +113,13 @@ class RedactionPipeline:
 
     def push_result(self, result: STTResult) -> None:
         if result.is_end_of_speech:
-            # Item 1: bound release to the provider-confirmed utterance end, NOT cursor.
-            # eos_end_time is the last committed word's end time from the STT provider.
-            # Newer audio buffered after this point remains held until checked.
-            eos_sample = self._origin + int(round(result.eos_end_time * self.sr))
-            # Don't release an unresolved number early. If the utterance ends on a provisional
-            # prefix (e.g. "I'm 28" before "years old"), stop the early release just before it.
-            # The prefix then waits for the next final (which may show it was harmless, so it
-            # plays unmasked) or for the normal holdback (released masked if still unresolved).
-            # Found in live test 3: every number that ended an utterance was masked.
-            pending = [s for (s, e) in self._provisional_flags if e > self._released_frontier]
-            if pending:
-                eos_sample = min(eos_sample, max(min(pending), self._released_frontier))
-            if eos_sample > self._confirmed_boundary:
-                self._confirmed_boundary = eos_sample
-            log.debug("EOS: confirmed_boundary=%d (cursor=%d, watermark=%d)",
-                      self._confirmed_boundary, self._cursor, self._watermark)
+            # End of speech NEVER releases audio early (author decision, 2026-11-23).
+            # It used to release up to the utterance end without the holdback. Live test 4
+            # showed the cost: an email split across utterances ("cedar dot test" | "at
+            # example dot com") released its local part before "at" arrived. Every release
+            # now waits watermark - holdback, so an identifier completed by a later utterance
+            # within the holdback is masked in full. Beyond the holdback it can still escape
+            # (recorded as leak:/miss:). A fixed buffer reduces exposure; it can't guarantee it.
             return
 
         if not result.committed:
@@ -188,13 +184,11 @@ class RedactionPipeline:
     def drain(self) -> list[tuple[int, bytes]]:
         """Return (start_sample, cleaned_pcm) for all now-releasable frames.
 
-        Release limit = max(watermark - holdback, confirmed_boundary).
-        - watermark - holdback: normal path (committed with late-revision margin)
-        - confirmed_boundary: EOS-confirmed audio (no holdback needed; no revisions coming)
-        Audio after both remains held.
+        Release limit = watermark - holdback, always. End of speech no longer shortens it
+        (see push_result). Audio past the limit remains held.
         """
         out: list[tuple[int, bytes]] = []
-        limit = max(self._watermark - self.holdback, self._confirmed_boundary)
+        limit = self._watermark - self.holdback
         while self._buf:
             start, pcm = self._buf[0]
             end = start + self._n(pcm)

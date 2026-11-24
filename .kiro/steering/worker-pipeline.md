@@ -17,11 +17,14 @@ Loaded when working on files under `worker/`.
   2026-11-23) may log digit *group lengths*, rounded timing, and event order
   (`worker/digit_shape.py`). Never the digits, word text, or audio. Off by default.
   `tests/test_digit_shape.py` guards this.
-- **End of speech never releases an unresolved number.** If the utterance ends on a provisional
-  prefix, the early release stops just before it. The number then waits for the next final or
-  for the normal holdback (tests R18–R20; live test 3).
-- **End of speech is bounded.** An endpoint releases only up to that utterance's
-  provider-confirmed end, never the current cursor. Later buffered speech stays held (test R14).
+- **End of speech never bypasses the holdback** (author decision 2026-11-23). Every release
+  waits until the watermark is a full holdback past it; end of speech releases nothing early.
+  The early-release shortcut let an email's local part out before "at" arrived (live test 4;
+  tests R12, R21, R22). Don't reintroduce it to cut delay.
+- **Don't overstate the buffer.** A fixed holdback reduces exposure but can't guarantee
+  protection across longer pauses. An identifier completed by a final more than one
+  holdback after its first word can escape; it must be recorded as `leak:`/`miss:`, never
+  silently (test R23).
 - **Partial identifiers are masked.** Provisional digit prefixes are masked on release. Any
   overlap between a detected span and already-released audio is recorded as `leak:<kind>`
   (partial) or `miss:<kind>` (full).

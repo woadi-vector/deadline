@@ -89,7 +89,9 @@
   - Live test 3 (2026-11-23): static over every number, including harmless ones. No digits of the phone numbers were heard. The worker never logged `mask:phone`, so the phone numbers were caught only by the prefix rule. Cause of the false positives: end-of-speech released a number while it was still unresolved.
   - Author chose option (a): end of speech no longer releases an unresolved trailing number (R18–R20). Verified offline only.
   - Live test 4 (2026-11-23, digit-pattern diagnostic on): pets and money now clear; "twenty eight" still static, because Deepgram split it into 2 + 1 digits across an utterance boundary, triggering the 3–6 digit rule. Deepgram emits one-digit tokens; phone numbers mostly showed under 7 counted digits. `leak:email` and `leak:intro` were logged.
-  - Open: compound numbers split at utterance boundaries, phone numbers recognized with missing digits, and the email/name leaks.
+  - Author's test-4 report: phone numbers and "Juniper" fully masked; **email local part heard** ("cedar dot test"); "nine thirty" likely static.
+  - Fix (author chose (a) + (d), 2026-11-23): end of speech never bypasses the holdback, and the email local part covers spoken separators. The leak reproduces offline on the old code (R21 fails) and passes on the new code (R12, R20–R24; properties 14/14; isolation 10/10). Fixed-buffer limitation documented (design §10, R23). Compound-number false positives accepted for now (option d).
+  - Open: live check in `listen-5`; phone numbers recognized with missing digits.
 - [x] **A6 Listening-test diagnostics.** Client panel: mic level, packets sent/s, bytes received/s, element state, and "Sending/Hearing" verdicts naming the first stopped stage. Worker: content-free 5 s stats per caller (in/released dBFS, masked %, to_listener, undelivered, STT finals/words, discards). Mock STT and auto-commit modes report `unredacted` in the heartbeat and show the red relay banner. Verified: `tools/e2e/diag-check.mjs` 14/14 (fake mic, mock STT; signal, not audibility).
 
 ## Notes

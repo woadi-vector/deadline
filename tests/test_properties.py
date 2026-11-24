@@ -158,7 +158,8 @@ def streamed_phone(draw, holdback=None):
 # ----------------------------------------------------------------------------- simulation
 def simulate(words, splits, delays, holdback_ms, frame):
     """Stream frames in real time; deliver each final chunk after its delay; drain after
-    every frame; finish with an end-of-speech flush. Returns (released, pipeline, total)."""
+    every frame; finish with end-of-speech, then trailing silence past the holdback.
+    Returns (released speech frames, pipeline, total speech samples)."""
     total = int(round((words[-1].end + 0.3) * SR))
     total += (-total) % frame
     p = RedactionPipeline(SR, holdback_ms=holdback_ms, max_hold_ms=600000, pad_ms=0,
@@ -187,7 +188,16 @@ def simulate(words, splits, delays, holdback_ms, frame):
         p.push_result(r)
     p.push_result(STTResult(words=[], is_end_of_speech=True, eos_end_time=total / SR))
     released.extend(p.drain())
-    return released, p, total
+    # Trailing silence past the holdback, as in a real call: end of speech no longer releases
+    # early (2026-11-23), so the last words release once silent finals pass the holdback.
+    # The silence is not counted in `total`; only the speech must come out.
+    tail_end = total + int(round(holdback_ms * SR / 1000)) + frame
+    while cursor < tail_end:
+        p.push_frame(FRAME_ORIG * frame)
+        cursor += frame
+        p.push_result(STTResult(words=[], final=True, processed_end=cursor / SR))
+        released.extend(p.drain())
+    return [(s, pcm) for s, pcm in released if s < total], p, total
 
 
 def unmasked_in(released, a, b):

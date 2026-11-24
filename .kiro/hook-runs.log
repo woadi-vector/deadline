@@ -33,3 +33,8 @@
 2026-11-23T14:05:22 hook=worker-fast-tests-on-save file=worker/bridge.py result=pass failed=none
 2026-11-23T14:05:25 hook=worker-fast-tests-on-save file=worker/bridge.py result=pass failed=none
 2026-11-23T14:05:25 hook=worker-fast-tests-on-save file=worker/bridge.py result=pass failed=none
+2026-11-23T18:46:17 hook=worker-fast-tests-on-save file=worker/redaction.py result=FAIL failed=test_redaction.py,test_properties.py
+2026-11-23T18:46:47 hook=worker-fast-tests-on-save file=worker/redaction.py result=FAIL failed=test_redaction.py,test_properties.py
+2026-11-23T18:47:18 hook=worker-fast-tests-on-save file=worker/redaction.py result=FAIL failed=test_redaction.py,test_properties.py
+2026-11-23T18:54:52 hook=worker-fast-tests-on-save file=worker/detector.py result=FAIL failed=test_redaction.py
+2026-11-23T18:54:55 hook=worker-fast-tests-on-save file=worker/detector.py result=FAIL failed=test_redaction.py

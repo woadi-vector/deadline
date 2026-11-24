@@ -214,3 +214,29 @@ local and gitignored). A scan of the full log found none of the script's words.
 
 **Delay (Cedar, worker hold only):** 5 s averages 0.8–3.4 s; maximum 4.3 s. The upper end is
 higher than in test 3, as expected: the end-of-speech fix holds utterances that end on a number.
+
+## Prepared: window `listen-5` (not started; author to say when ready)
+
+**Changes since test 4 (verified offline only):**
+- End of speech never bypasses the 2.5 s holdback.
+- The email local part covers spoken separators ("cedar dot test").
+- Number protection unchanged; compound-number false positives accepted (option d).
+
+**Expect:**
+- The worker hold is now about 2.5–3 s for all speech, up from about 1 s.
+- The email should be static from "cedar" on, provided "at example dot com" follows without a long pause.
+- "Twenty eight" and "nine thirty" will probably still be static (accepted).
+
+**Same script and setup as test 4.** Add one line:
+
+| # | Say | Expected |
+|---|---|---|
+| I3b | "My email is cedar dot test" *(pause about 4 s)* "at example dot com." | **Known limitation:** the local part will likely be heard, and the worker should log `leak:email`. This demonstrates the limitation; it isn't a pass condition. |
+
+**Start command** (Kiro runs it when the author is ready):
+
+```
+powershell -NoProfile -ExecutionPolicy Bypass -File tools\live\start-live-window.ps1 -WindowId listen-5 -DigitShape -LogFile tools\live\live-test-5.log
+```
+
+**Budget:** 19.805 min used (est. $0.153). This window adds at most about $0.077, for at most about $0.23 of the $1 cap. It's a local estimate; Deepgram has no hard cap.

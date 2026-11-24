@@ -41,6 +41,10 @@ NOT_A_NAME = {
 }
 _SEPARATED_DIGITS = re.compile(r"^[\d\-.()]+$")
 TLDS = {"com", "org", "net", "io", "edu", "gov", "co", "us", "me"}
+# Spoken separators inside an email local part ("cedar dot test", "jo underscore lee").
+_LOCAL_SEPARATORS = {"dot", "period", "underscore", "dash", "hyphen"}
+# Words that end the backward scan: they introduce the address, they aren't part of it.
+_NOT_LOCAL_PART = {"is", "email", "e-mail", "address", "my", "me", "at", "to", "it's", "its"}
 INTRO_PATTERNS = [
     ["my", "name", "is"],
     ["my", "name's"],
@@ -148,14 +152,22 @@ class Detector:
     @staticmethod
     def _local_part_start(low: list[str], k: int) -> int:
         """Index of the first token of an email local part ending just before "at" (index k).
-        Covers spelled letters ("c e d a r") and a name followed by digits ("cedar 29")."""
+        Covers spelled letters ("c e d a r"), a name followed by digits ("cedar 29"), and
+        parts joined by spoken separators ("cedar dot test", "jo underscore lee").
+        (Live test 4: only "test" of "cedar dot test" was covered; "cedar dot" was outside
+        the span, so with early release removed it would have escaped silently.)"""
         j = k - 1
-        if _is_letter(low[j]) or _is_digitish(low[j]):
-            while j - 1 >= 0 and (_is_letter(low[j - 1]) or _is_digitish(low[j - 1])):
-                j -= 1
-            if all(_is_digitish(x) for x in low[j:k]) and j - 1 >= 0:
-                j -= 1  # include the name the digits belong to
-        return j
+        while True:
+            if _is_letter(low[j]) or _is_digitish(low[j]):
+                while j - 1 >= 0 and (_is_letter(low[j - 1]) or _is_digitish(low[j - 1])):
+                    j -= 1
+                if all(_is_digitish(x) for x in low[j:k]) and j - 1 >= 0:
+                    j -= 1  # include the name the digits belong to
+            # extend over "<part> dot <part>" etc., one separator at a time
+            if j - 2 >= 0 and low[j - 1] in _LOCAL_SEPARATORS and low[j - 2] not in _NOT_LOCAL_PART:
+                j -= 2
+                continue
+            return j
 
     def _detect_intros(self, words: list[Word]) -> list[FlaggedSpan]:
         spans: list[FlaggedSpan] = []

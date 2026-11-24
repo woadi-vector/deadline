@@ -1,0 +1,51 @@
+﻿# Offline probe: identifiers split across utterances (SIMULATED STT, holdback 2500 ms), 2026-11-23.
+# Command: worker\.venv\Scripts\python.exe tests\probe_split_identifiers.py
+# escaped = identifying samples released UNMASKED, from the pipeline's own release record.
+# Pause = silence between the two utterances. The completing final arrives at the END of the
+# second utterance (pause + its duration), which is what has to fall within the holdback.
+
+## BEFORE (end-of-speech released early; local part = the one word before "at"). Unedited output.
+
+=== pause between utterances 0.5 s (holdback 2500 ms) ===
+email split before 'at'    escaped= 14401/33600  events=['leak:email', 'mask:email']
+email split after 'at'     escaped= 19201/33600  events=['leak:email', 'mask:email']
+name split after 'is'      escaped=     0/4800   events=['leak:intro', 'mask:intro']
+name in one utterance      escaped=     0/4801   events=['mask:intro', 'mask:intro']
+phone split mid-number     escaped=     0/9601   events=['mask:phone']
+
+=== pause between utterances 1.5 s (holdback 2500 ms) ===
+email split before 'at'    escaped= 14401/33600  events=['leak:email', 'mask:email']
+email split after 'at'     escaped= 19201/33601  events=['leak:email', 'mask:email']
+name split after 'is'      escaped=     0/4799   events=['leak:intro', 'mask:intro']
+name in one utterance      escaped=     0/4801   events=['mask:intro', 'mask:intro']
+phone split mid-number     escaped=     0/9600   events=['mask:phone']
+
+=== pause between utterances 3.5 s (holdback 2500 ms) ===
+email split before 'at'    escaped= 14401/33601  events=['leak:email', 'mask:email']
+email split after 'at'     escaped= 19201/33601  events=['leak:email', 'mask:email']
+name split after 'is'      escaped=     0/4800   events=['leak:intro', 'mask:intro']
+name in one utterance      escaped=     0/4801   events=['mask:intro', 'leak:intro', 'mask:intro']
+phone split mid-number     escaped=     0/9599   events=['mask:prefix', 'leak:phone', 'mask:phone']
+
+## AFTER (end of speech never bypasses the holdback; local part covers spoken separators). Unedited output.
+
+=== pause between utterances 0.5 s (holdback 2500 ms) ===
+email split before 'at'    escaped=     1/33600  events=['mask:email']
+email split after 'at'     escaped=     1/33600  events=['mask:email']
+name split after 'is'      escaped=     0/4800   events=['mask:intro']
+name in one utterance      escaped=     0/4801   events=['mask:intro', 'mask:intro']
+phone split mid-number     escaped=     0/9601   events=['mask:phone']
+
+=== pause between utterances 1.5 s (holdback 2500 ms) ===
+email split before 'at'    escaped=     1/33600  events=['mask:email']
+email split after 'at'     escaped=  3201/33601  events=['leak:email', 'mask:email']
+name split after 'is'      escaped=     0/4799   events=['mask:intro']
+name in one utterance      escaped=     0/4801   events=['mask:intro', 'mask:intro']
+phone split mid-number     escaped=     0/9600   events=['mask:phone']
+
+=== pause between utterances 3.5 s (holdback 2500 ms) ===
+email split before 'at'    escaped= 14401/33601  events=['leak:email', 'mask:email']
+email split after 'at'     escaped= 19201/33601  events=['leak:email', 'mask:email']
+name split after 'is'      escaped=     0/4800   events=['leak:intro', 'mask:intro']
+name in one utterance      escaped=     0/4801   events=['mask:intro', 'leak:intro', 'mask:intro']
+phone split mid-number     escaped=     0/9599   events=['mask:prefix', 'leak:phone', 'mask:phone']

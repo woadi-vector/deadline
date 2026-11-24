@@ -317,28 +317,29 @@ def test_r11_fail_closed_no_env():
 # --------------------------------------------------------------------------
 # R12: END_OF_SPEECH releases last words without requiring more speech
 # --------------------------------------------------------------------------
-def test_r12_end_of_speech_releases_last_words():
-    """END_OF_SPEECH bounds release to the provider-confirmed utterance end (eos_end_time),
-    NOT to the cursor. Audio after the confirmed boundary remains held."""
+def test_r12_end_of_speech_never_bypasses_holdback():
+    """END_OF_SPEECH releases nothing early (2026-11-23; live test 4 email leak). The last
+    words release only once silent finals move the watermark a full holdback past them."""
     p = RedactionPipeline(SR, holdback_ms=500, max_hold_ms=5000, pad_ms=0, auto_commit=False)
     for i in range(5):
         p.push_frame(frame(100, i))          # cursor=500
-    # Committed result covers 0-0.30s -> W=300; limit=max(300-500,0)=0 -> nothing released
+    # Committed result covers 0-0.30s -> W=300; limit=300-500<0 -> nothing released
     p.push_result(committed([("hi", .0, .15), ("there", .15, .30)]))
-    before = p.drain()
-    # EOS with eos_end_time=0.30 -> confirmed_boundary=300
-    # limit=max(300-500, 300)=300 -> frames [0,100),[100,200),[200,300) released; [300,500) held
-    eos = STTResult(words=[], is_end_of_speech=True, eos_end_time=0.30)
-    p.push_result(eos)
-    after = p.drain()
-    cond = len(before) == 0 and len(after) == 3 and p.buffer_frames == 2
-    check("R12 [SIMULATED]: EOS bounds release to confirmed utterance end; later audio held", bool(cond),
-          f"before={len(before)} after={len(after)} buffer={p.buffer_frames}")
+    p.push_result(STTResult(words=[], is_end_of_speech=True, eos_end_time=0.30))
+    after_eos = p.drain()
+    # Silence: frames up to 0.80 s, silent final -> W=800; limit=300 -> the 3 speech frames
+    for i in range(3):
+        p.push_frame(frame(100, 0))          # cursor=800
+    p.push_result(STTResult([], final=True, processed_end=0.80))
+    later = p.drain()
+    cond = len(after_eos) == 0 and len(later) == 3 and later[-1][0] == 200
+    check("R12 [SIMULATED]: end of speech never bypasses the holdback; last words release after it",
+          bool(cond), f"after_eos={len(after_eos)} later={len(later)}")
 
 
 def test_r14_eos_for_a_after_b_buffered():
-    """Item 3 regression: an endpoint for utterance A arrives after utterance B has
-    entered the buffer. B must remain held until checked."""
+    """An endpoint for utterance A arrives after utterance B has entered the buffer.
+    B must remain held until checked. (End of speech no longer releases early at all.)"""
     p = RedactionPipeline(SR, holdback_ms=0, max_hold_ms=5000, pad_ms=0, auto_commit=False)
     # A speaks: 3 frames of 50 samples [0,150)
     for i in range(3):
@@ -513,10 +514,98 @@ def test_r20_phone_split_at_utterance_end_is_masked():
     out += p.drain()
     _say(p, [("thanks", .9, 1.2)])
     out += p.drain()
+    _silence(p, 2.0)          # trailing silence past the holdback releases the rest
+    out += p.drain()
     phone_samples = int(.6 * SR)
     check("R20 [SIMULATED]: phone split at an utterance end is masked in full, no escape",
           _masked(out) >= phone_samples and not [e for e in p.events if e[:5] in ("leak:", "miss:")],
           f"masked={_masked(out)}/{phone_samples} events={p.events}")
+
+
+def _silence(p, until):
+    """Silent frames and silent final results up to `until` seconds (a pause)."""
+    t = p.watermark / SR
+    while t < until - 1e-9:
+        t = min(until, t + 0.1)
+        while p.cursor < int(round(t * SR)):
+            p.push_frame(frame(SR // 100, 7))
+        p.push_result(STTResult([], final=True, processed_end=t))
+
+
+def _split_case(first, second, pause_s, holdback_ms=500):
+    """Utterance `first`, a pause, then `second`; each followed by end-of-speech.
+    Returns (unmasked samples inside the identifying span, events). Words: (text, start, end)."""
+    p = RedactionPipeline(SR, holdback_ms=holdback_ms, max_hold_ms=20000, pad_ms=0,
+                          detector=Detector(), auto_commit=False)
+    _say(p, first)
+    p.drain()
+    t2 = first[-1][2] + pause_s
+    _silence(p, t2)
+    p.drain()
+    shifted = [(w, s + pause_s, e + pause_s) for (w, s, e) in second]
+    _say(p, shifted)
+    p.drain()
+    _silence(p, shifted[-1][2] + holdback_ms / 1000 + 1.0)
+    p.drain()
+    return p, shifted
+
+
+def test_r21_email_split_across_utterances_masked():
+    """Live test 4 leak: 'cedar dot test' | 'at example dot com'. With the second part arriving
+    within the holdback, the local part must not escape."""
+    first = [("my", .0, .3), ("email", .3, .6), ("is", .6, .9),
+             ("cedar", .9, 1.2), ("dot", 1.2, 1.5), ("test", 1.5, 1.8)]
+    second = [("at", 1.8, 2.1), ("example", 2.1, 2.4), ("dot", 2.4, 2.7), ("com", 2.7, 3.0)]
+    # Production holdback. The completing final arrives at the END of the second utterance,
+    # 1.5 s after the local part here (0.3 s pause + 1.2 s of speech), i.e. within 2.5 s.
+    p, shifted = _split_case(first, second, pause_s=0.3, holdback_ms=2500)
+    escaped = p._unmasked_overlap(int(.9 * SR) + 1, int(shifted[-1][2] * SR) - 1)
+    check("R21 [SIMULATED]: email split across utterances within the holdback is masked in full",
+          escaped == 0 and not [e for e in p.events if e[:5] in ("leak:", "miss:")],
+          f"escaped={escaped} events={p.events}")
+
+
+def test_r22_name_split_across_utterances_masked():
+    """'my name is' | 'Juniper': the name arrives in the next utterance and is masked."""
+    first = [("my", .0, .3), ("name", .3, .6), ("is", .6, .9)]
+    second = [("juniper", .9, 1.2), ("okay", 1.2, 1.5)]
+    p, shifted = _split_case(first, second, pause_s=0.3, holdback_ms=2500)
+    s, e = shifted[0][1], shifted[0][2]
+    escaped = p._unmasked_overlap(int(s * SR) + 1, int(e * SR) - 1)
+    check("R22 [SIMULATED]: name split across utterances is masked in full",
+          escaped == 0 and "mask:intro" in p.events, f"escaped={escaped} events={p.events}")
+
+
+def test_r24_email_local_part_with_spoken_separators():
+    """'cedar dot test at example dot com': the span starts at 'cedar', not 'test'
+    (live test 4), and stops at the cue ('my email is' is not part of the address)."""
+    d = Detector()
+    toks = ["my", "email", "is", "cedar", "dot", "test", "at", "example", "dot", "com"]
+    ws = [Word(t, i * .3, i * .3 + .3) for i, t in enumerate(toks)]
+    em = [s for s in d.detect(ws) if s.kind == "email"]
+    toks2 = ["send", "it", "to", "jo", "underscore", "lee", "at", "example", "dot", "org"]
+    ws2 = [Word(t, i * .3, i * .3 + .3) for i, t in enumerate(toks2)]
+    em2 = [s for s in d.detect(ws2) if s.kind == "email"]
+    ok = (len(em) == 1 and abs(em[0].start - .9) < 1e-9 and len(em2) == 1 and abs(em2[0].start - .9) < 1e-9)
+    check("R24 [SIMULATED]: email local part covers spoken separators and stops at the cue",
+          ok, f"starts={[round(s.start, 2) for s in em + em2]}")
+
+
+def test_r23_limitation_completion_after_holdback_escapes_but_is_recorded():
+    """KNOWN LIMITATION (documented): if the email's second part arrives MORE than one holdback
+    after the local part, the local part was already released as ordinary speech. It escapes.
+    This test passes only if that escape is RECORDED (leak:/miss:), never silent. It does not
+    claim protection."""
+    first = [("my", .0, .3), ("email", .3, .6), ("is", .6, .9),
+             ("cedar", .9, 1.2), ("dot", 1.2, 1.5), ("test", 1.5, 1.8)]
+    second = [("at", 1.8, 2.1), ("example", 2.1, 2.4), ("dot", 2.4, 2.7), ("com", 2.7, 3.0)]
+    # Production holdback; the speaker pauses 3 s mid-email, so the completing final arrives
+    # 4.2 s after the local part (3 s pause + 1.2 s of speech), beyond the 2.5 s holdback.
+    p, _ = _split_case(first, second, pause_s=3.0, holdback_ms=2500)
+    escaped = p._unmasked_overlap(int(.9 * SR) + 1, int(1.8 * SR) - 1)
+    recorded = any(e in ("leak:email", "miss:email") for e in p.events)
+    check("R23 [SIMULATED, LIMITATION]: completion after the holdback escapes and is recorded, not silent",
+          escaped > 0 and recorded, f"escaped={escaped} recorded={recorded} events={p.events}")
 
 
 def main():
@@ -528,7 +617,7 @@ def main():
               test_r9_latency_model,
               test_r10_miss_events_no_text,
               test_r11_fail_closed_no_env,
-              test_r12_end_of_speech_releases_last_words,
+              test_r12_end_of_speech_never_bypasses_holdback,
               test_r13_pause_gap_limitation,
               test_r14_eos_for_a_after_b_buffered,
               test_r15_provisional_prefix_masked,
@@ -536,7 +625,11 @@ def main():
               test_r17_mask_events_once_per_span,
               test_r18_eos_holds_trailing_number_then_releases_unmasked,
               test_r19_trailing_number_then_silence_is_masked_not_leaked,
-              test_r20_phone_split_at_utterance_end_is_masked):
+              test_r20_phone_split_at_utterance_end_is_masked,
+              test_r21_email_split_across_utterances_masked,
+              test_r22_name_split_across_utterances_masked,
+              test_r23_limitation_completion_after_holdback_escapes_but_is_recorded,
+              test_r24_email_local_part_with_spoken_separators):
         print(f"=== {t.__name__} ===")
         try:
             t()
