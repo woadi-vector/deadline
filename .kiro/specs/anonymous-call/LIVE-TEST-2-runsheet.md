@@ -189,7 +189,10 @@ local and gitignored). A scan of the full log found none of the script's words.
 | H2 "two dogs and three cats" | clear ✓ (was static in test 3) |
 | H4 "forty five dollars" | clear ✓ |
 | H5 "my favorite number is seven" | static (expected) |
-| H3, I1–I5 | to be confirmed |
+| H3 "nine thirty" | static (author "pretty sure"); matches a `_ 1` + `2` split |
+| I1, I2, I5 phone numbers | whole number static, no digit heard ✓ |
+| I3 email | **LEAK: everything before "at" was heard** ("cedar dot test"); the rest was static. Matches `leak:email` |
+| I4 "Juniper" | static ✓. `leak:intro` was logged, but no part of the name was heard. Likely the 150 ms padding edge, not the name. |
 
 **What the digit patterns show:**
 1. **Deepgram writes spoken digits as separate one-digit tokens** (shapes like `1 1 1`), and
