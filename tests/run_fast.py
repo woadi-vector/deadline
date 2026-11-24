@@ -77,7 +77,7 @@ def _log_hook_run(ctx: dict, ok: bool, summary: str) -> None:
     os.makedirs(os.path.dirname(HOOK_LOG), exist_ok=True)
     with open(HOOK_LOG, "a", encoding="utf-8") as f:
         f.write(line)
-SUITES = ["test_redaction.py", "test_stt_mock.py", "test_properties.py"]
+SUITES = ["test_redaction.py", "test_stt_mock.py", "test_digit_shape.py", "test_properties.py"]
 
 
 def main() -> int:

@@ -29,3 +29,7 @@
 2026-11-07T18:56:12 hook=worker-fast-tests-on-save file=worker/redaction.py result=pass failed=none
 2026-11-07T18:56:46 hook=worker-fast-tests-on-save file=worker/bridge.py result=pass failed=none
 2026-11-23T13:54:58 hook=worker-fast-tests-on-save file=worker/redaction.py result=pass failed=none
+2026-11-23T14:04:47 hook=worker-fast-tests-on-save file=worker/digit_shape.py result=pass failed=none
+2026-11-23T14:05:22 hook=worker-fast-tests-on-save file=worker/bridge.py result=pass failed=none
+2026-11-23T14:05:25 hook=worker-fast-tests-on-save file=worker/bridge.py result=pass failed=none
+2026-11-23T14:05:25 hook=worker-fast-tests-on-save file=worker/bridge.py result=pass failed=none

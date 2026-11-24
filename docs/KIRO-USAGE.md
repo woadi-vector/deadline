@@ -250,3 +250,7 @@ Attribution is kept honest: "Kiro found" vs "the author caught in review; Kiro f
   timestamps document arrival, not authorship.
 - 2026-11-23: steering `worker-pipeline.md` gained a rule: end of speech never releases an
   unresolved number (from live test 3; tests R18–R20).
+- 2026-11-23: steering `worker-pipeline.md` gained the opt-in digit-pattern diagnostic rule
+  (group lengths, timing, order only). It's guarded by `tests/test_digit_shape.py` (with a
+  Hypothesis property, D3), which was added to the hook's fast suite. Verified on the local
+  mock (`docs/evidence/digit-shape-mock-run.txt`): no raw digits or words in the log.

@@ -13,7 +13,9 @@
 # Secrets are loaded from worker/.env into this process only and never printed.
 param(
     [Parameter(Mandatory = $true)][string]$WindowId,
-    [switch]$Preflight
+    [switch]$Preflight,
+    [switch]$DigitShape,   # opt-in: digit group lengths, timing, order only (author-authorized)
+    [string]$LogFile
 )
 $ErrorActionPreference = 'Stop'
 $worker = Join-Path $PSScriptRoot '..\..\worker' | Resolve-Path
@@ -23,7 +25,7 @@ Get-Content .env | Where-Object { $_ -match '^(LIVEKIT_[A-Z_]+|DEEPGRAM_API_KEY)
     $i = $_.IndexOf('=')
     [Environment]::SetEnvironmentVariable($_.Substring(0, $i), $_.Substring($i + 1).Trim().Trim('"'), 'Process')
 }
-foreach ($name in 'LIVEKIT_LOCAL_TEST_RELAY', 'REMOTE_TONE_TEST', 'DEEPGRAM_URL', 'USAGE_STATE_FILE') {
+foreach ($name in 'LIVEKIT_LOCAL_TEST_RELAY', 'REMOTE_TONE_TEST', 'DEEPGRAM_URL', 'USAGE_STATE_FILE', 'DIGIT_SHAPE_LOG') {
     Remove-Item "Env:$name" -ErrorAction SilentlyContinue
 }
 $env:STT_SPENDING_CAP_USD = '1'
@@ -31,9 +33,15 @@ $env:WALL_CLOCK_LIMIT_S = '300'
 $env:STT_TEST_WINDOW = $WindowId
 $env:HOLDBACK_MS = '2500'
 $env:PYTHONIOENCODING = 'utf-8'
+if ($DigitShape) { $env:DIGIT_SHAPE_LOG = '1' }
 
 if ($Preflight) {
     .\.venv\Scripts\python.exe ..\tools\live\preflight.py
     exit $LASTEXITCODE
 }
-.\.venv\Scripts\python.exe main.py
+if ($LogFile) {
+    # Merge stderr in cmd: Windows PowerShell turns native stderr lines into terminating errors.
+    cmd /c ".\.venv\Scripts\python.exe main.py 2>&1" | Tee-Object -FilePath $LogFile
+} else {
+    .\.venv\Scripts\python.exe main.py
+}

@@ -40,6 +40,7 @@ import numpy as np
 from livekit import rtc
 
 import tokens
+import digit_shape
 from detector import Detector
 from redaction import RedactionPipeline
 from stt import DeepgramSTT, STTResult
@@ -227,6 +228,10 @@ class BridgeWorker:
         self.pad_ms = pad_ms
         # When unchecked audio exceeds this, ask the provider to finalize (bounded delay).
         self.finalize_after_ms = int(os.environ.get("FINALIZE_AFTER_MS", "1500"))
+        # Opt-in digit-pattern diagnostic: group lengths, timing, order only (digit_shape.py).
+        self.digit_shape_log = os.environ.get("DIGIT_SHAPE_LOG") == "1"
+        if self.digit_shape_log:
+            log.info("digit-pattern diagnostic ON (group lengths, timing, order only)")
 
         # REMOTE_TONE_TEST=1: outputs carry a generated tone; caller audio is never read or
         # relayed and no STT is opened. Verifies LiveKit -> browser -> headphones playback.
@@ -633,10 +638,26 @@ class BridgeWorker:
         self, dg: DeepgramSTT, pipe: RedactionPipeline, src_identity: str, stats: "_ReaderStats | None" = None
     ) -> None:
         """Continuously receive STT results and feed them to the pipeline."""
+        tag = src_identity[:12]
+        seq = 0                 # order of final results on this stream
+        eos_pending = False     # log the end-of-speech that follows a numeric final
         try:
             async for result in dg.results():
                 if stats is not None:
                     stats.add_result(result)
+                if self.digit_shape_log:
+                    if result.is_end_of_speech:
+                        if eos_pending:
+                            log.info("digits [%s] #%d eos t=%.1fs", tag, seq, result.eos_end_time)
+                            eos_pending = False
+                    elif result.committed:
+                        seq += 1
+                        shp = digit_shape.shape(result.words)
+                        if shp is not None:
+                            a, b = digit_shape.numeric_span(result.words)
+                            # group lengths, timing, order only (author-authorized; see digit_shape.py)
+                            log.info("digits [%s] #%d t=%.1f-%.1fs shape=%s", tag, seq, a, b, shp)
+                            eos_pending = True
                 pipe.push_result(result)
         except asyncio.CancelledError:
             raise

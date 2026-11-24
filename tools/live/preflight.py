@@ -25,6 +25,8 @@ checks = {
     "open_prefix_masking": detector.Detector().mask_open_prefixes is True,
     "holdback_2500ms": os.environ.get("HOLDBACK_MS") == "2500",
 }
+if os.environ.get("DIGIT_SHAPE_LOG") == "1":
+    checks["digit_shape_log_on (lengths/timing/order only)"] = True
 for k, v in checks.items():
     print(f"{'OK  ' if v else 'FAIL'} {k}")
 print("limiter:", lim.report() if lim else "none")

@@ -13,6 +13,10 @@ Loaded when working on files under `worker/`.
 - **Detect before advancing.** In `RedactionPipeline.push_result`, run detection on newly
   committed words before moving the checked boundary. Silent final results advance the
   boundary through `processed_end`.
+- **Digit-pattern diagnostic is opt-in and lengths-only.** `DIGIT_SHAPE_LOG=1` (author-authorized
+  2026-11-23) may log digit *group lengths*, rounded timing, and event order
+  (`worker/digit_shape.py`). Never the digits, word text, or audio. Off by default.
+  `tests/test_digit_shape.py` guards this.
 - **End of speech never releases an unresolved number.** If the utterance ends on a provisional
   prefix, the early release stops just before it. The number then waits for the next final or
   for the normal holdback (tests R18–R20; live test 3).
