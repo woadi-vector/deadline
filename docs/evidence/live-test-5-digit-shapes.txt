@@ -1,0 +1,78 @@
+﻿# Live test 5 (window listen-5, REAL Deepgram), 2026-11-23. Content-free lines only: digit group lengths,
+# rounded timing, event order, mask/leak kinds, and per-5 s masked share. No digits, words, or audio.
+# Speaker: caller-cedar (Maple muted). The full worker log stays local and gitignored.
+
+19:03:46,402 stats [caller-cedar]: masked 0% hold avg=3.26s max=4.12s
+19:03:51,402 stats [caller-cedar]: masked 0% hold avg=3.39s max=4.12s
+19:03:54,976 bridge INFO digits [caller-cedar] #9 t=12.8-13.3s shape=_ 1 1
+19:03:54,976 bridge INFO digits [caller-cedar] #9 eos t=13.4s
+19:03:56,401 stats [caller-cedar]: masked 0% hold avg=3.40s max=4.12s
+19:03:56,446 bridge INFO digits [caller-cedar] #10 t=13.4-14.6s shape=1 1
+19:03:56,446 bridge INFO digits [caller-cedar] #10 eos t=15.0s
+19:03:57,964 bridge INFO digits [caller-cedar] #11 t=14.9-15.7s shape=1 1
+19:03:57,964 bridge INFO digits [caller-cedar] #11 eos t=16.5s
+19:03:58,085 bridge INFO pipeline event [caller-cedar]: mask:prefix
+19:04:01,402 stats [caller-cedar]: masked 53% hold avg=3.43s max=4.22s
+19:04:05,506 bridge INFO digits [caller-cedar] #16 t=23.5-23.8s shape=_ 1
+19:04:05,506 bridge INFO digits [caller-cedar] #16 eos t=24.0s
+19:04:06,402 stats [caller-cedar]: masked 0% hold avg=3.38s max=4.14s
+19:04:07,018 bridge INFO digits [caller-cedar] #17 t=24.1-24.8s shape=1 1
+19:04:07,018 bridge INFO digits [caller-cedar] #17 eos t=25.5s
+19:04:08,491 bridge INFO digits [caller-cedar] #18 t=26.0-26.8s shape=1 1
+19:04:08,491 bridge INFO digits [caller-cedar] #18 eos t=27.0s
+19:04:08,593 bridge INFO pipeline event [caller-cedar]: mask:prefix
+19:04:10,035 bridge INFO digits [caller-cedar] #19 t=27.3-27.9s shape=1 1
+19:04:10,035 bridge INFO digits [caller-cedar] #19 eos t=28.5s
+19:04:10,163 bridge INFO pipeline event [caller-cedar]: mask:phone
+19:04:11,402 stats [caller-cedar]: masked 58% hold avg=3.44s max=4.20s
+19:04:16,402 stats [caller-cedar]: masked 35% hold avg=3.42s max=4.20s
+19:04:21,409 bridge INFO pipeline event [caller-cedar]: mask:email
+19:04:21,409 stats [caller-cedar]: masked 13% hold avg=3.33s max=4.11s
+19:04:26,401 stats [caller-cedar]: masked 48% hold avg=3.43s max=4.17s
+19:04:31,401 stats [caller-cedar]: masked 0% hold avg=3.34s max=4.12s
+19:04:36,401 stats [caller-cedar]: masked 0% hold avg=3.40s max=4.12s
+19:04:41,402 stats [caller-cedar]: masked 0% hold avg=3.35s max=4.14s
+19:04:46,401 stats [caller-cedar]: masked 0% hold avg=3.41s max=4.14s
+19:04:46,747 bridge INFO pipeline event [caller-cedar]: mask:intro
+19:04:51,190 bridge INFO digits [caller-cedar] #48 t=69.3-69.6s shape=1
+19:04:51,191 bridge INFO digits [caller-cedar] #48 eos t=69.7s
+19:04:51,311 bridge INFO pipeline event [caller-cedar]: leak:intro
+19:04:51,311 bridge INFO pipeline event [caller-cedar]: mask:intro
+19:04:51,402 stats [caller-cedar]: masked 52% hold avg=3.43s max=4.20s
+19:04:52,670 bridge INFO digits [caller-cedar] #49 t=69.7-71.1s shape=1 1 1
+19:04:52,670 bridge INFO digits [caller-cedar] #49 eos t=71.1s
+19:04:54,158 bridge INFO digits [caller-cedar] #50 t=71.2-72.3s shape=1 1 1
+19:04:54,281 bridge INFO pipeline event [caller-cedar]: mask:phone
+19:04:55,680 bridge INFO digits [caller-cedar] #51 eos t=74.1s
+19:04:56,401 stats [caller-cedar]: masked 100% hold avg=3.46s max=4.19s
+19:05:01,402 stats [caller-cedar]: masked 19% hold avg=3.40s max=4.19s
+19:05:01,671 bridge INFO digits [caller-cedar] #55 t=79.6-79.9s shape=_ 2
+19:05:01,671 bridge INFO digits [caller-cedar] #55 eos t=80.1s
+19:05:02,908 bridge INFO digits [caller-cedar] #56 t=80.1-80.4s shape=1 _
+19:05:02,908 bridge INFO digits [caller-cedar] #56 eos t=81.4s
+19:05:04,513 bridge INFO pipeline event [caller-cedar]: mask:prefix
+19:05:06,401 stats [caller-cedar]: masked 18% hold avg=3.38s max=4.16s
+19:05:08,897 bridge INFO digits [caller-cedar] #60 t=86.5-86.8s shape=_ 1 _
+19:05:08,897 bridge INFO digits [caller-cedar] #60 eos t=87.4s
+19:05:10,430 bridge INFO digits [caller-cedar] #61 t=87.4-87.7s shape=1 _
+19:05:11,402 stats [caller-cedar]: masked 0% hold avg=3.40s max=4.14s
+19:05:11,928 bridge INFO digits [caller-cedar] #62 eos t=90.4s
+19:05:16,402 stats [caller-cedar]: masked 0% hold avg=3.40s max=4.14s
+19:05:16,418 bridge INFO digits [caller-cedar] #65 t=94.6-94.8s shape=_ 1
+19:05:16,418 bridge INFO digits [caller-cedar] #65 eos t=94.9s
+19:05:17,897 bridge INFO digits [caller-cedar] #66 t=94.9-95.4s shape=2
+19:05:17,897 bridge INFO digits [caller-cedar] #66 eos t=96.3s
+19:05:19,505 bridge INFO pipeline event [caller-cedar]: mask:prefix
+19:05:21,402 stats [caller-cedar]: masked 18% hold avg=3.43s max=4.16s
+19:05:23,792 bridge INFO digits [caller-cedar] #70 t=101.7-102.1s shape=_ 2
+19:05:23,792 bridge INFO digits [caller-cedar] #70 eos t=102.3s
+19:05:25,112 bridge INFO digits [caller-cedar] #71 t=102.3-102.6s shape=1 _
+19:05:25,112 bridge INFO digits [caller-cedar] #71 eos t=103.6s
+19:05:26,402 stats [caller-cedar]: masked 0% hold avg=3.36s max=4.11s
+19:05:26,714 bridge INFO pipeline event [caller-cedar]: mask:prefix
+19:05:31,401 stats [caller-cedar]: masked 20% hold avg=3.42s max=4.19s
+19:05:32,565 bridge INFO digits [caller-cedar] #76 t=110.0-110.4s shape=_ 1
+19:05:33,245 bridge INFO digits [caller-cedar] #77 eos t=111.7s
+19:05:34,829 bridge INFO pipeline event [caller-cedar]: mask:prefix
+19:05:36,402 stats [caller-cedar]: masked 14% hold avg=3.35s max=4.16s
+19:05:37,365 stats [caller-cedar]: masked 0% hold avg=3.21s max=3.73s

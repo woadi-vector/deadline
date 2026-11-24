@@ -240,3 +240,39 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools\live\start-live-window
 ```
 
 **Budget:** 19.805 min used (est. $0.153). This window adds at most about $0.077, for at most about $0.23 of the $1 cap. It's a local estimate; Deepgram has no hard cap.
+
+## Results: run of 2026-11-23 (window `listen-5`, used): holdback always applied
+
+**Usage:** 19.805 → 23.642 min (est. $0.153 → $0.182 of the $1 cap). Earlier window records unchanged.
+**Evidence:** `docs/evidence/live-test-5-digit-shapes.txt` (content-free). A raw-content scan of
+the full log matched only a frame count (`released=10199`), no script words or digits.
+**Delay (Cedar, worker hold only):** 5 s averages 3.2–3.5 s, maximum 4.2 s. That's up from
+about 1 s, as expected with no early release.
+
+**Author's report:** "$45" static; "favorite number" static; **the whole email was heard with the
+4-second pause (I3b)**. Other lines weren't reported individually.
+
+**From the log (matched by order and timing):**
+
+| Line | Log | Reading |
+|---|---|---|
+| I1 phone | `1 1`, `1 1`, `1 1` → `mask:prefix` | masked by the partial-number rule (6 digits counted) |
+| I2 phone (slow) | `_ 1`, `1 1`, `1 1`, `1 1` → `mask:prefix`, `mask:phone` | complete number recognized |
+| I3 email (no pause) | `mask:email` | detected and masked |
+| **I3b email (4 s pause)** | **no email event at all**; masked 0% through that stretch | **silent miss**: never detected, not recorded |
+| I4 name | `mask:intro` | masked |
+| I5 phone | `1`, `1 1 1`, `1 1 1` → `mask:phone` | complete; the `leak:intro` next to it is at the name/number boundary |
+| H1 twenty eight | `_ 2` \| `1 _` → `mask:prefix` | false positive (compound split; accepted, option d) |
+| H2 pets | `_ 1 _` \| `1 _` | no mask |
+| H3 nine thirty | `_ 1` \| `2` → `mask:prefix` | false positive (accepted) |
+| H4 forty five | `_ 2` \| `1 _` → `mask:prefix` | **false positive** (same compound split: "40" \| "5 dollars"; clear in test 4) |
+| H5 favorite seven | `_ 1` → `mask:prefix` | expected static |
+
+**Finding: the paused email (I3b) was a silent miss, not the documented limitation.** The limitation
+(R23) predicts that the local part escapes and `leak:email` is recorded, while the domain is
+still masked once the email is detected. Here the detector never recognized the email at all, so
+nothing was masked and nothing was recorded. Likely cause: after a pause, the recognizer formatted
+"at example dot com" in a form the detector doesn't parse, e.g. a joined "example.com" token or a
+leading "@". Not confirmed, because no transcript is logged. The digit diagnostic doesn't cover
+emails. Leak accounting only sees identifiers the detector recognizes, so an absent event is not
+evidence of safety.
