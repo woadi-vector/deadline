@@ -311,3 +311,10 @@ Attribution is kept honest: "Kiro found" vs "the author caught in review; Kiro f
   to parse it); an `Intl.DateTimeFormat` option combination that threw and blanked the page; a
   refreshed ending recomputed from the wrong clock; and the mock worker exiting after its own
   300 s test window. Evidence: `docs/evidence/return-call-prototype.txt`.
+- 2026-11-24: next upgraded 16.4.3 → 16.4.6 (security patch, separate commit); type-check,
+  production build, unit 13/13, return-call E2E 13/13, diag-check 16/16, isolation 10/10.
+  Demo-off check (`tools/e2e/return-demo-off.mjs`, 11/11): all demo endpoints 404 (Kiro found
+  and fixed `/api/demo/clock` returning 200), no control or banner, real-time ring works.
+  Decoded return-call token grants equal the first-call and intended permissions; tokens not
+  recorded. The production build also flagged a store path that traced the whole project,
+  which Kiro fixed. Evidence: `docs/evidence/return-call-demo-off-and-grants.txt`.

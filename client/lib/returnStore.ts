@@ -80,7 +80,9 @@ interface State {
 const g = globalThis as unknown as { __deadlineReturn?: State };
 const S: State = (g.__deadlineReturn ??= { call: null, presence: new Map(), file: null, lock: Promise.resolve() });
 
-const STORE_PATH = process.env.RETURN_STORE_PATH ?? path.join(process.cwd(), ".data", "return-calls.json");
+// Statically scoped path. An env override made the bundler trace the whole project into the
+// server output (production-build warning on next 16.4.6).
+const STORE_PATH = path.join(process.cwd(), ".data", "return-calls.json");
 
 function withLock<T>(fn: () => Promise<T>): Promise<T> {
   const run = S.lock.then(fn, fn);

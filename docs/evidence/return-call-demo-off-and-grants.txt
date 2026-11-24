@@ -1,0 +1,33 @@
+﻿# Return call with demo mode OFF, and return-token grant comparison. 2026-11-24, next 16.4.6, LOCAL ONLY:
+# worker on the MOCK STT, fake microphones, headless Chrome, separate browser sessions.
+# Client: DEMO_CONTROLS unset, RETURN_DELAY_MINUTES=0.25, RETURN_WINDOW_MINUTES=1 (so a real-time ring happens).
+# TOKENS ARE NOT RECORDED: decoded in memory by tools/e2e/return-demo-off.mjs; only permission fields printed.
+# Scan of this output for token-like strings (eyJ...): none.
+
+## Unedited output
+
+PASS DEMO OFF: /api/demo/clock returns 404  (status=404)
+PASS DEMO OFF: /api/demo/advance returns 404  (status=404)
+PASS DEMO OFF: /api/demo/reset returns 404  (status=404)
+PASS DEMO OFF: the 'Advance to tomorrow' control is not rendered  (count=0)
+PASS DEMO OFF: the demo clock banner is not rendered  (count=0)
+PASS DEMO OFF: the line rings at the real return time
+PASS DEMO OFF: the return call connects
+
+Grant comparison (permission fields only; tokens not recorded):
+| token | room | roomJoin | canPublish | canSubscribe | canPublishData | ttl s |
+|---|---|---|---|---|---|---|
+| first call #1 ingest | deadline-ingest | true | true | false | false | 3600 |
+| first call #1 playout | deadline-playout | true | false | true | false | 3600 |
+| first call #2 ingest | deadline-ingest | true | true | false | false | 3600 |
+| first call #2 playout | deadline-playout | true | false | true | false | 3600 |
+| return call #1 ingest | deadline-ingest | true | true | false | false | 3600 |
+| return call #1 playout | deadline-playout | true | false | true | false | 3600 |
+| return call #2 ingest | deadline-ingest | true | true | false | false | 3600 |
+| return call #2 playout | deadline-playout | true | false | true | false | 3600 |
+PASS GRANTS: tokens captured for both callers, first call and return call  (first=2 return=2)
+PASS GRANTS: first-call tokens match the intended permissions
+PASS GRANTS: return-call tokens match the intended permissions
+PASS GRANTS: return-call tokens use the same two rooms and TTL as the first call
+
+11/11 passed (demo off, separate sessions, fake mic, mock STT)

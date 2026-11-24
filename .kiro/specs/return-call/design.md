@@ -202,3 +202,5 @@ memory covers late visitors (§8).
 | UI | "Talk again?" with Yes/No and **Confirm choice**; local date, time, and zone plus "Come back using this browser."; waiting; one ring with Answer; "Call ended." / "Tonight's return window has closed." / "Thanks. This line is closed."; demo control and banner | `client/app/ReturnPanel.tsx`, `client/app/page.tsx` |
 | A refresh during a first call | Counts as that caller's hang-up (the call can't survive a reload), so the offer follows if the server saw both connected | `client/app/page.tsx` |
 | Return call end | Either hang-up deletes the record; the other caller's in-call status poll sees `closed` and ends too | `/api/return/hangup`, `client/app/page.tsx` |
+| Demo off | All three demo endpoints (`clock`, `advance`, `reset`) return 404; `clock` originally returned 200 with `enabled:false` and was corrected to match FR-R11 | `client/app/api/demo/*` |
+| Store path | Fixed at `client/.data/return-calls.json`; an environment override was removed because it made the production build trace the whole project | `client/lib/returnStore.ts` |

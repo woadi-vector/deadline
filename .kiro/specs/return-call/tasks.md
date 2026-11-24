@@ -64,7 +64,7 @@ Levels: **U** unit (injected clocks and config), **A** API in-process, **E** two
 
 ### Phase R3 — Return API
 - [x] **TR3.1** `offer`, `choose`, `status`, `answer`, `hangup` (AT-R7–R9, AT-R17, AT-R22).
-- [~] **TR3.2** Return-call token path reuses `callerTokens()` (same grants by construction); isolation suite 10/10. Grants of an issued return token not separately decoded.
+- [x] **TR3.2** Return-call token path reuses `callerTokens()`; isolation 10/10; issued return-token grants decoded and compared (AT-R20).
 
 ### Phase R4 — UI
 - [x] **TR4.1** "Talk again?"; instructions with local-time display; waiting; ringing; neutral outcome; closing message. Phone-style copy; keyboard and tap accessible (AT-R14).
@@ -82,7 +82,7 @@ Levels: **U** unit (injected clocks and config), **A** API in-process, **E** two
 ## Verification status (2026-11-24, local prototype)
 
 Evidence: `docs/evidence/return-call-prototype.txt`. **U** = unit test passed, **E** = two-browser
-E2E check passed (separate sessions, fake mic, mock STT), **—** = not run.
+E2E check passed (separate sessions, fake mic, mock STT), **—** = not run. Re-run on next 16.4.6: unit 13/13, return-call E2E 13/13, diag-check 16/16, isolation 10/10.
 
 | ID | Status | How |
 |---|---|---|
@@ -101,10 +101,10 @@ E2E check passed (separate sessions, fake mic, mock STT), **—** = not run.
 | AT-R13 refresh in each phase | Partly | Ring and after-window verified; refresh during a first call counts as hang-up (design §12) |
 | AT-R14 local time zones | Verified | E (America/Chicago shows CST; Europe/Berlin shows GMT+1; same instant) |
 | AT-R15 configurable timing | Verified | U; E used RETURN_WINDOW_MINUTES=1 |
-| AT-R16 demo clock | Partly | E with the flag on (label, banner, advance, same rules). Flag-off 404 not run. |
+| AT-R16 demo clock | Verified | E with the flag on (label, banner, advance, same rules). Flag off: `/api/demo/clock`, `/advance`, `/reset` all 404; control and banner absent; a real-time return ring and call still work (`return-demo-off.mjs`). |
 | AT-R17 operator absent | Verified (unit) | U (operator down: no start, attempt kept) |
 | AT-R18 line busy | Verified | E (a waiting caller blocks the ring without using the attempt; the line rings when it frees; a pick-up during the return call gets "line busy") |
 | AT-R19 store contents | Partly | Store after both paths: no records, no nicknames, keys, or IPs. Field list enforced by the record type; not inspected on a live record. |
-| AT-R20 isolation | Partly | Isolation 10/10; return tokens from the same `callerTokens()`; grants not decoded |
+| AT-R20 isolation | Verified | Isolation 10/10. Decoded grants of issued tokens: return-call ingest and playout equal the first-call grants and the intended permissions (ingest `canPublish=true, canSubscribe=false, canPublishData=false`; playout `canPublish=false, canSubscribe=true, canPublishData=false`), with the same rooms and 3600 s TTL. Tokens not recorded. |
 | AT-R21 corrupt store | — | Not run |
 | AT-R22 timing measurement | — | Not run |
