@@ -41,6 +41,7 @@ from livekit import rtc
 
 import tokens
 import digit_shape
+import email_shape
 from detector import Detector
 from redaction import RedactionPipeline
 from stt import DeepgramSTT, STTResult
@@ -232,6 +233,10 @@ class BridgeWorker:
         self.digit_shape_log = os.environ.get("DIGIT_SHAPE_LOG") == "1"
         if self.digit_shape_log:
             log.info("digit-pattern diagnostic ON (group lengths, timing, order only)")
+        # Opt-in email-format diagnostic: format markers, timing, order only (email_shape.py).
+        self.email_shape_log = os.environ.get("EMAIL_SHAPE_LOG") == "1"
+        if self.email_shape_log:
+            log.info("email-format diagnostic ON (format markers, timing, order only)")
 
         # REMOTE_TONE_TEST=1: outputs carry a generated tone; caller audio is never read or
         # relayed and no STT is opened. Verifies LiveKit -> browser -> headphones playback.
@@ -645,19 +650,27 @@ class BridgeWorker:
             async for result in dg.results():
                 if stats is not None:
                     stats.add_result(result)
-                if self.digit_shape_log:
+                if self.digit_shape_log or self.email_shape_log:
                     if result.is_end_of_speech:
                         if eos_pending:
-                            log.info("digits [%s] #%d eos t=%.1fs", tag, seq, result.eos_end_time)
+                            log.info("format [%s] #%d eos t=%.1fs", tag, seq, result.eos_end_time)
                             eos_pending = False
                     elif result.committed:
-                        seq += 1
-                        shp = digit_shape.shape(result.words)
-                        if shp is not None:
-                            a, b = digit_shape.numeric_span(result.words)
-                            # group lengths, timing, order only (author-authorized; see digit_shape.py)
-                            log.info("digits [%s] #%d t=%.1f-%.1fs shape=%s", tag, seq, a, b, shp)
-                            eos_pending = True
+                        seq += 1   # one order counter shared by both diagnostics
+                        if self.digit_shape_log:
+                            shp = digit_shape.shape(result.words)
+                            if shp is not None:
+                                a, b = digit_shape.numeric_span(result.words)
+                                # group lengths, timing, order only (author-authorized)
+                                log.info("digits [%s] #%d t=%.1f-%.1fs shape=%s", tag, seq, a, b, shp)
+                                eos_pending = True
+                        if self.email_shape_log:
+                            em = email_shape.shape(result.words)
+                            if em is not None:
+                                a, b = email_shape.marker_span(result.words)
+                                # format markers, timing, order only (author-authorized)
+                                log.info("email-format [%s] #%d t=%.1f-%.1fs shape=%s", tag, seq, a, b, em)
+                                eos_pending = True
                 pipe.push_result(result)
         except asyncio.CancelledError:
             raise

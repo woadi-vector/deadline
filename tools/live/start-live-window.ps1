@@ -14,7 +14,8 @@
 param(
     [Parameter(Mandatory = $true)][string]$WindowId,
     [switch]$Preflight,
-    [switch]$DigitShape,   # opt-in: digit group lengths, timing, order only (author-authorized)
+    [switch]$DigitShape,
+    [switch]$EmailShape,   # opt-in: email format markers, timing, order only (author-authorized)   # opt-in: digit group lengths, timing, order only (author-authorized)
     [string]$LogFile
 )
 $ErrorActionPreference = 'Stop'
@@ -25,7 +26,7 @@ Get-Content .env | Where-Object { $_ -match '^(LIVEKIT_[A-Z_]+|DEEPGRAM_API_KEY)
     $i = $_.IndexOf('=')
     [Environment]::SetEnvironmentVariable($_.Substring(0, $i), $_.Substring($i + 1).Trim().Trim('"'), 'Process')
 }
-foreach ($name in 'LIVEKIT_LOCAL_TEST_RELAY', 'REMOTE_TONE_TEST', 'DEEPGRAM_URL', 'USAGE_STATE_FILE', 'DIGIT_SHAPE_LOG') {
+foreach ($name in 'LIVEKIT_LOCAL_TEST_RELAY', 'REMOTE_TONE_TEST', 'DEEPGRAM_URL', 'USAGE_STATE_FILE', 'DIGIT_SHAPE_LOG', 'EMAIL_SHAPE_LOG') {
     Remove-Item "Env:$name" -ErrorAction SilentlyContinue
 }
 $env:STT_SPENDING_CAP_USD = '1'
@@ -34,6 +35,7 @@ $env:STT_TEST_WINDOW = $WindowId
 $env:HOLDBACK_MS = '2500'
 $env:PYTHONIOENCODING = 'utf-8'
 if ($DigitShape) { $env:DIGIT_SHAPE_LOG = '1' }
+if ($EmailShape) { $env:EMAIL_SHAPE_LOG = '1' }   # format markers, timing, order only
 
 if ($Preflight) {
     .\.venv\Scripts\python.exe ..\tools\live\preflight.py

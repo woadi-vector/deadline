@@ -4,11 +4,11 @@
 #   powershell -NoProfile -ExecutionPolicy Bypass -File tools\live\start-mock-worker.ps1 [-DigitShape] [-LogFile <path>]
 #
 # Pair with:  worker\.venv\Scripts\python.exe tests\mock_deepgram.py --port 8765 [--script digits]
-param([switch]$DigitShape, [string]$LogFile)
+param([switch]$DigitShape, [switch]$EmailShape, [string]$LogFile)
 $ErrorActionPreference = 'Stop'
 Set-Location (Join-Path $PSScriptRoot '..\..\worker' | Resolve-Path)
 foreach ($name in 'REMOTE_TONE_TEST', 'LIVEKIT_LOCAL_TEST_RELAY', 'DEEPGRAM_URL', 'DEEPGRAM_API_KEY',
-                  'STT_TEST_WINDOW', 'DIGIT_SHAPE_LOG', 'USAGE_STATE_FILE') {
+                  'STT_TEST_WINDOW', 'DIGIT_SHAPE_LOG', 'EMAIL_SHAPE_LOG', 'USAGE_STATE_FILE') {
     Remove-Item "Env:$name" -ErrorAction SilentlyContinue
 }
 # Load only LIVEKIT_* values; the real Deepgram key is never loaded here.
@@ -22,6 +22,7 @@ $env:STT_SPENDING_CAP_USD = '1'
 $env:USAGE_STATE_FILE = Join-Path ([IO.Path]::GetTempPath()) 'deadline-mock-usage.json'
 Remove-Item $env:USAGE_STATE_FILE -ErrorAction SilentlyContinue
 if ($DigitShape) { $env:DIGIT_SHAPE_LOG = '1' }
+if ($EmailShape) { $env:EMAIL_SHAPE_LOG = '1' }   # format markers, timing, order only
 $env:PYTHONIOENCODING = 'utf-8'
 if ($LogFile) {
     # Merge stderr in cmd: Windows PowerShell turns native stderr lines into terminating errors.

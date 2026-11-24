@@ -27,6 +27,14 @@ SCRIPT_DIGITS = [
     (["call", "me", "at", "555"], True), (["0142"], True), ([], False),
     (["it", "was", "$45"], True), (["555,0199"], True), ([], False),
 ]
+# Fictional email forms (guesses at recognizer formatting; example.com is reserved), including a
+# split with ~4 s of silent chunks between the local part and the domain.
+SCRIPT_EMAILS = [
+    (["my", "email", "is", "cedar.test@example.com"], True), ([], False),
+    (["my", "email", "is", "cedar", "dot", "test"], True), ([], False), ([], False), ([], False),
+    ([], False), ([], False), ([], False), ([], False), (["at", "example.com"], True), ([], False),
+    (["i'm", "at", "home"], True), (["it", "costs", "2.50"], True), ([], False),
+]
 SCRIPT: list = []
 
 STATS = {"connections": 0, "rejected": 0, "audio_seconds": 0.0, "finalize": 0, "close_stream": 0}
@@ -127,10 +135,10 @@ async def start_mock(port: int = 0) -> web.AppRunner:
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--port", type=int, default=8765)
-    ap.add_argument("--script", choices=["digits"], help="emit fixed fictional words (not recognition)")
+    ap.add_argument("--script", choices=["digits", "emails"], help="emit fixed fictional words (not recognition)")
     args = ap.parse_args()
-    if args.script == "digits":
-        SCRIPT[:] = SCRIPT_DIGITS
+    if args.script:
+        SCRIPT[:] = SCRIPT_DIGITS if args.script == "digits" else SCRIPT_EMAILS
         print("SCRIPTED mode: fixed fictional words, not recognition", flush=True)
     print(f"mock deepgram on ws://127.0.0.1:{args.port}/v1/listen (no external calls)", flush=True)
     try:

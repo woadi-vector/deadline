@@ -21,6 +21,19 @@ Loaded when working on files under `worker/`.
   waits until the watermark is a full holdback past it; end of speech releases nothing early.
   The early-release shortcut let an email's local part out before "at" arrived (live test 4;
   tests R12, R21, R22). Don't reintroduce it to cut delay.
+- **No `leak:` event is not evidence of safety.** Leak accounting only covers identifiers the
+  detector recognized. An identifier it never recognizes escapes with no event at all (live
+  test 5: a paused email was heard in full and logged nothing). Never report "no leaks" from
+  an absence of events. Only the listener's report, or a known script checked against
+  recognition, shows what escaped.
+- **Email-format diagnostic is opt-in and marker-only.** `EMAIL_SHAPE_LOG=1` (author-authorized
+  2026-11-23) may log format markers (`A D T @ . t _`), rounded timing, and event order
+  (`worker/email_shape.py`). Never token text, addresses, transcripts, or audio. Off by default.
+  `tests/test_email_shape.py` guards this.
+- **Keep recognition tests separate from audio-protection tests.** `tests/test_email_detection.py`
+  checks what the detector flags. `tests/test_redaction.py` checks what audio was released.
+  A late recognition can't recover audio already released; the still-buffered remainder must
+  be masked (R26, R27).
 - **Don't overstate the buffer.** A fixed holdback reduces exposure but can't guarantee
   protection across longer pauses. An identifier completed by a final more than one
   holdback after its first word can escape; it must be recorded as `leak:`/`miss:`, never

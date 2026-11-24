@@ -608,6 +608,84 @@ def test_r23_limitation_completion_after_holdback_escapes_but_is_recorded():
           escaped > 0 and recorded, f"escaped={escaped} recorded={recorded} events={p.events}")
 
 
+_LOCAL = [("my", .0, .3), ("email", .3, .6), ("is", .6, .9),
+          ("cedar", .9, 1.2), ("dot", 1.2, 1.5), ("test", 1.5, 1.8)]
+
+
+def _unmasked_between(p, s, e):
+    return p._unmasked_overlap(int(round(s * SR)) + 1, int(round(e * SR)) - 1)
+
+
+def test_r25_joined_email_within_holdback_fully_masked():
+    """AUDIO PROTECTION: a joined address ('cedar.test@example.com') in one utterance is
+    masked in full."""
+    p = RedactionPipeline(SR, holdback_ms=2500, max_hold_ms=20000, pad_ms=0,
+                          detector=Detector(), auto_commit=False)
+    _say(p, [("it's", .0, .3), ("cedar.test@example.com", .3, 1.5), ("okay", 1.5, 1.8)])
+    _silence(p, 5.0)
+    p.drain()
+    esc = _unmasked_between(p, .3, 1.5)
+    check("R25 [SIMULATED, audio]: joined email address in one utterance is masked in full",
+          esc == 0 and "mask:email" in p.events, f"escaped={esc} events={p.events}")
+
+
+def _paused_email(second):
+    """Local part, a 4 s pause (beyond the 2.5 s holdback), then the domain in `second`."""
+    p, shifted = _split_case(_LOCAL, second, pause_s=4.0, holdback_ms=2500)
+    local_esc = _unmasked_between(p, .9, 1.8)
+    dom_s, dom_e = shifted[0][1], shifted[-1][2]
+    dom_esc = _unmasked_between(p, dom_s, dom_e)
+    recorded = any(e in ("leak:email", "miss:email") for e in p.events)
+    return local_esc, dom_esc, recorded, p.events
+
+
+def test_r26_paused_email_spoken_domain_rest_masked():
+    """AUDIO PROTECTION, 4 s pause (live test 5's I3b), spoken domain: the local part was
+    already released before the email could be recognized; that can't be recovered, and it
+    must be RECORDED. The still-buffered remainder (the domain) must be masked."""
+    second = [("at", 1.8, 2.1), ("example", 2.1, 2.4), ("dot", 2.4, 2.7), ("com", 2.7, 3.0)]
+    local_esc, dom_esc, recorded, ev = _paused_email(second)
+    check("R26 [SIMULATED, audio, LIMITATION]: 4 s pause: local part escapes and is recorded; domain masked",
+          local_esc > 0 and recorded and dom_esc == 0,
+          f"local_escaped={local_esc} domain_escaped={dom_esc} recorded={recorded} events={ev}")
+
+
+def test_r27_paused_email_joined_domain_rest_masked():
+    """Same 4 s pause, but the domain arrives joined ('at example.com'), the form the old
+    detector missed entirely (a silent miss; likely live test 5). Now: local part recorded as
+    escaped, domain masked."""
+    second = [("at", 1.8, 2.1), ("example.com", 2.1, 2.9)]
+    local_esc, dom_esc, recorded, ev = _paused_email(second)
+    check("R27 [SIMULATED, audio, LIMITATION]: 4 s pause, joined domain: local part recorded; domain masked",
+          local_esc > 0 and recorded and dom_esc == 0,
+          f"local_escaped={local_esc} domain_escaped={dom_esc} recorded={recorded} events={ev}")
+
+
+def test_r28_harmless_at_and_dots_untouched():
+    """AUDIO PROTECTION, false positives of the EMAIL rules: ordinary 'at' and dotted text
+    pass unmasked. (Dotted prices like '2.50' have 3 digits and are masked by the existing
+    3-6 digit number rule, which is kept on purpose; R28b records that separately.)"""
+    p = RedactionPipeline(SR, holdback_ms=2500, max_hold_ms=20000, pad_ms=0,
+                          detector=Detector(), auto_commit=False)
+    _say(p, [("i'm", .0, .3), ("at", .3, .6), ("home", .6, .9), ("running", .9, 1.2),
+             ("version", 1.2, 1.5), ("1.2", 1.5, 1.8), ("see", 1.8, 2.1), ("you", 2.1, 2.4),
+             ("at", 2.4, 2.7), ("noon", 2.7, 3.0), ("connect", 3.0, 3.3), ("the", 3.3, 3.6),
+             ("dot", 3.6, 3.9), ("okay", 3.9, 4.2)])
+    _silence(p, 8.0)
+    p.drain()
+    check("R28 [SIMULATED, audio]: ordinary 'at' and dotted text are not masked",
+          p.masked_samples == 0 and not [e for e in p.events if e.startswith("mask:")],
+          f"masked={p.masked_samples} events={p.events}")
+    p2 = RedactionPipeline(SR, holdback_ms=2500, max_hold_ms=20000, pad_ms=0,
+                           detector=Detector(), auto_commit=False)
+    _say(p2, [("it", .0, .3), ("costs", .3, .6), ("2.50", .6, .9), ("today", .9, 1.2)])
+    _silence(p2, 5.0)
+    p2.drain()
+    check("R28b [SIMULATED, audio, KNOWN FALSE POSITIVE]: a dotted price is masked by the number rule, "
+          "never as an email", "mask:email" not in p2.events and "mask:prefix" in p2.events,
+          f"events={p2.events}")
+
+
 def main():
     print("SIMULATED STT fixtures — do not prove real recognition accuracy\n")
     for t in (test_r1_chunk_boundaries, test_r2_revisions, test_r3_delayed_results,
@@ -629,7 +707,11 @@ def main():
               test_r21_email_split_across_utterances_masked,
               test_r22_name_split_across_utterances_masked,
               test_r23_limitation_completion_after_holdback_escapes_but_is_recorded,
-              test_r24_email_local_part_with_spoken_separators):
+              test_r24_email_local_part_with_spoken_separators,
+              test_r25_joined_email_within_holdback_fully_masked,
+              test_r26_paused_email_spoken_domain_rest_masked,
+              test_r27_paused_email_joined_domain_rest_masked,
+              test_r28_harmless_at_and_dots_untouched):
         print(f"=== {t.__name__} ===")
         try:
             t()

@@ -27,6 +27,8 @@ checks = {
 }
 if os.environ.get("DIGIT_SHAPE_LOG") == "1":
     checks["digit_shape_log_on (lengths/timing/order only)"] = True
+if os.environ.get("EMAIL_SHAPE_LOG") == "1":
+    checks["email_shape_log_on (format markers/timing/order only)"] = True
 for k, v in checks.items():
     print(f"{'OK  ' if v else 'FAIL'} {k}")
 print("limiter:", lim.report() if lim else "none")

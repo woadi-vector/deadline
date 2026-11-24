@@ -43,6 +43,15 @@ _SEPARATED_DIGITS = re.compile(r"^[\d\-.()]+$")
 TLDS = {"com", "org", "net", "io", "edu", "gov", "co", "us", "me"}
 # Spoken separators inside an email local part ("cedar dot test", "jo underscore lee").
 _LOCAL_SEPARATORS = {"dot", "period", "underscore", "dash", "hyphen"}
+# A joined domain token: labels separated by "." ending in a TLD-like label ("example.com").
+_JOINED_DOMAIN = re.compile(r"^[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}$")
+
+
+def _is_label(s: str) -> bool:
+    """A plausible spoken domain label ("example", "mail")."""
+    return bool(s) and s.replace("-", "").isalnum() and s not in ("dot", "at")
+
+
 # Words that end the backward scan: they introduce the address, they aren't part of it.
 _NOT_LOCAL_PART = {"is", "email", "e-mail", "address", "my", "me", "at", "to", "it's", "its"}
 INTRO_PATTERNS = [
@@ -134,20 +143,56 @@ class Detector:
         return spans
 
     def _detect_emails(self, words: list[Word]) -> list[FlaggedSpan]:
+        """Emails in spoken, joined, and mixed forms (2026-11-23, after live test 5's silent miss):
+          spoken:  cedar dot test | at | example dot com
+          joined:  cedar.test@example.com   test@example.com   (one token)
+          mixed:   cedar dot test | at | example.com      cedar | @example.com
+        The words may come from different final results, even after a pause; the detector sees
+        the whole retained context (8 s). A domain must end in a known TLD, so ordinary "at"
+        ("at home", "at 9.30") and dotted text ("2.50", "v1.2") are not emails."""
         spans: list[FlaggedSpan] = []
         low = [_norm(w) for w in words]
-        for k in range(len(words)):
-            # spoken "name at host dot tld"
-            if low[k] == "at" and 0 < k and k + 3 < len(words):
-                for m in range(k + 1, min(len(words) - 1, k + 5) + 1):
-                    if m < len(words) and low[m] == "dot" and m + 1 < len(words) and low[m + 1] in TLDS:
-                        spans.append(FlaggedSpan(words[self._local_part_start(low, k)].start,
-                                                 words[m + 1].end, "email"))
-                        break
-            # literal token containing "@"
-            if "@" in low[k]:
-                spans.append(FlaggedSpan(words[k].start, words[k].end, "email"))
+        n = len(words)
+        for k in range(n):
+            tok = low[k]
+            if tok == "@":
+                tok = "at"          # a bare "@" token is the spoken "at"
+            elif "@" in tok:
+                if tok.startswith("@") and k > 0 and low[k - 1] not in _NOT_LOCAL_PART:
+                    # "cedar @example.com": the local part is the word(s) before the token
+                    start = self._local_part_start(low, k)
+                else:
+                    start = k
+                spans.append(FlaggedSpan(words[start].start, words[k].end, "email"))
+                continue
+            if tok != "at" or k == 0 or low[k - 1] in _NOT_LOCAL_PART:
+                continue
+            end = self._domain_end(low, k + 1)
+            if end is not None:
+                spans.append(FlaggedSpan(words[self._local_part_start(low, k)].start,
+                                         words[end].end, "email"))
         return spans
+
+    @staticmethod
+    def _domain_end(low: list[str], i: int) -> int | None:
+        """Index of the last token of a domain starting at i, or None if none starts there.
+        Accepts "example.com", "example dot com", "mail dot example dot co", and the mixed
+        "example dot co.uk"-style forms, up to 4 labels."""
+        if i >= len(low):
+            return None
+        if _JOINED_DOMAIN.match(low[i]) and low[i].rsplit(".", 1)[1] in TLDS:
+            return i
+        j, labels = i, 0
+        while j < len(low) and labels < 4 and _is_label(low[j]):
+            if j + 2 < len(low) and low[j + 1] == "dot":
+                if low[j + 2] in TLDS:
+                    return j + 2
+                if _JOINED_DOMAIN.match(low[j + 2]) and low[j + 2].rsplit(".", 1)[1] in TLDS:
+                    return j + 2
+                j, labels = j + 2, labels + 1
+                continue
+            return None
+        return None
 
     @staticmethod
     def _local_part_start(low: list[str], k: int) -> int:

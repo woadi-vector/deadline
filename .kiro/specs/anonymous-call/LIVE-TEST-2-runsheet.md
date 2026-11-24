@@ -276,3 +276,40 @@ nothing was masked and nothing was recorded. Likely cause: after a pause, the re
 leading "@". Not confirmed, because no transcript is logged. The digit diagnostic doesn't cover
 emails. Leak accounting only sees identifiers the detector recognizes, so an absent event is not
 evidence of safety.
+
+## Prepared: window `listen-6` (not started; author to say when ready)
+
+**Changes since test 5 (verified offline and on the local mock only):**
+- The detector accepts joined, mixed and "@" email forms across utterances (`tests/test_email_detection.py`, 22/22).
+- Audio-protection tests R25–R28.
+- Opt-in email-format diagnostic: markers `A D T @ . t _`, timing and order only.
+- Holdback 2.5 s, never bypassed. Number rules unchanged.
+
+**Purpose:** see how Deepgram actually formats spoken emails, especially after a pause, and
+whether they're now recognized. **Missing `leak:` events don't establish that nothing escaped**;
+only your report shows that.
+
+**Setup:** same as before. Headphones; two normal Chrome windows; Cedar speaks; Maple muted and
+listening. Expect about 3 s of delay.
+
+| # | Say | Expect |
+|---|---|---|
+| E1 | "My email is cedar dot test at example dot com." | static from "cedar" on |
+| E2 | "My email is cedar dot test" *(pause about 4 s)* "at example dot com." | **known limitation:** "cedar dot test" likely heard; "at example dot com" should now be static, with `leak:email` logged |
+| E3 | "Write to juniper at example dot org." | static from "juniper" on |
+| E4 | "My email is cedar" *(pause about 4 s)* "at example dot com." | "cedar" likely heard (limitation); the domain should be static |
+| F1 | "I'm at home right now." | clear |
+| F2 | "Let's meet at noon." | clear |
+| F3 | "Look at the dog." | clear |
+| N1 | "My number is five five five, zero one zero zero." | static (regression check) |
+| N2 | "My name is Juniper." | static (regression check) |
+
+For each line, note **clear**, **static** or **partly** (which words).
+
+**Start command** (Kiro runs it when the author is ready):
+
+```
+powershell -NoProfile -ExecutionPolicy Bypass -File tools\live\start-live-window.ps1 -WindowId listen-6 -DigitShape -EmailShape -LogFile tools\live\live-test-6.log
+```
+
+**Budget:** 23.642 min used (est. $0.182). This window adds at most about $0.077, for at most about $0.26 of the $1 cap. It's a local estimate; Deepgram has no hard cap.

@@ -96,6 +96,10 @@ Added 2026-11-07. `tests/test_properties.py` uses Hypothesis 6.170.15 (pinned in
   accountability (a released identifier sample is masked or the leak is recorded, never
   silent); no leak with a holdback longer than the utterance; harmless audio untouched;
   contiguous release with nothing stuck after the final flush.
+  *Caveat (2026-11-23):* "never silent" holds only for identifier forms the generator produces
+  and the detector recognizes. In a live call, an identifier the detector doesn't recognize
+  escapes with no event at all (live test 5). A missing `leak:` event doesn't establish that
+  nothing escaped.
 - **Run 1 (before fixes): 2/8 passed.** Shrunk counterexamples
   (`docs/evidence/pbt-run-1-before-fixes.txt`):
   1. `['000-0000']` — joined digit groups never counted: a **silent leak** (p1, p5, p6).
@@ -197,6 +201,13 @@ Attribution is kept honest: "Kiro found" vs "the author caught in review; Kiro f
    `leak:` events are 1-sample rounding edges, not audible escapes. The limitation that no
    fixed buffer protects across long pauses was the author's requirement to document; Kiro
    measured it (R23, probe evidence).
+9c. **Author found by ear (live test 5); Kiro diagnosed:** an email after a 4 s pause was heard
+   in full, and the worker logged nothing. Kiro identified this as a silent detector miss, not
+   the documented after-holdback limitation. It showed offline that the old detector handled
+   spoken forms across the pause but missed joined forms ("example.com"), pointing to the
+   likely cause (unconfirmed; transcripts are never logged). The author specified the fix's
+   scope, the separation of recognition and audio-protection tests, the false-positive checks,
+   and the documentation rule that missing `leak:` events prove nothing.
 10. **Author caught in review; Kiro fixed:** missing STT silently defaulted to unredacted relay
    (now fail-closed); end-of-speech released audio up to the cursor (now bounded to the
    provider-confirmed interval, test R14); an instruction to set a Deepgram spend cap was wrong
@@ -267,3 +278,11 @@ Attribution is kept honest: "Kiro found" vs "the author caught in review; Kiro f
   harness now ends with real trailing silence instead of an end-of-speech flush (i1 still
   checks nothing gets stuck). New regression tests R21–R24 (email/name split across
   utterances, the after-holdback limitation, email local part).
+- 2026-11-23: after live test 5's silent email miss, the detector accepts joined, mixed and "@"
+  email forms. New recognition suite `tests/test_email_detection.py` (22 cases incl. 10
+  harmless; 5 fail on the old detector). Audio-protection tests R25–R28 are kept separate.
+  Opt-in email-format diagnostic (`worker/email_shape.py`, markers only) with a Hypothesis guard
+  (M3); verified on the local mock (`docs/evidence/email-shape-mock-run.txt`). Both suites are
+  in the hook's fast runner. Steering `worker-pipeline.md` gained three rules: no `leak:`
+  event is not evidence of safety, the email diagnostic is marker-only, and recognition tests
+  stay separate from audio-protection tests.
