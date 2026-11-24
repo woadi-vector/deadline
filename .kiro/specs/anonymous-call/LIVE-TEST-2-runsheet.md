@@ -167,3 +167,47 @@ number (age, number of dogs, any number).
 **Leaks:** none were logged, but because phones weren't recognized as complete, the
 `leak:`/`miss:` accounting would also have missed them. Whether any part of a number was
 audible needs the author's report.
+
+**Author's report (2026-11-23):** no digits of the phone numbers were heard.
+
+## Results: run of 2026-11-23 (window `listen-4`, used): end-of-speech fix + digit diagnostic
+
+**Setup:** real Deepgram, unresolved-number masking, 2.5 s holdback, end-of-speech fix (R18–R20),
+`DIGIT_SHAPE_LOG=1`. The diagnostic was first verified on the local mock
+(`docs/evidence/digit-shape-mock-run.txt`).
+
+**Usage:** 15.292 → 19.805 min (est. $0.118 → $0.153 of the $1 cap). Earlier window records are unchanged.
+
+**Evidence:** `docs/evidence/live-test-4-digit-shapes.txt` (content-free; the full log is
+local and gitignored). A scan of the full log found none of the script's words.
+
+**Author's report:**
+
+| Line | Heard |
+|---|---|
+| H1 "I'm twenty eight years old" | static (false positive) |
+| H2 "two dogs and three cats" | clear ✓ (was static in test 3) |
+| H4 "forty five dollars" | clear ✓ |
+| H5 "my favorite number is seven" | static (expected) |
+| H3, I1–I5 | to be confirmed |
+
+**What the digit patterns show:**
+1. **Deepgram writes spoken digits as separate one-digit tokens** (shapes like `1 1 1`), and
+   splits a number across several utterances. No `!` token appeared: the comma-joined form
+   seen on the mock never occurred, and every digit token was counted.
+2. **Why H1 still buzzed:** "twenty eight" arrived as `_ 2` (end of speech), then `1 _`.
+   Deepgram cut it into a 2-digit number and a 1-digit number at an utterance boundary.
+   Joined, that's a 3-digit run, which the older closed-run rule (3–6 digits → provisional)
+   masks. The end-of-speech fix held it correctly. The masking comes from the 3-digit rule
+   joining the two parts.
+3. **Phone numbers mostly didn't reach 7 counted digits.** The I1 region shows `1 1 1` then
+   `1 1` (5 digits). Only one complete `mask:phone` appeared (after `1`, `1`, `1 1 1`). The
+   apparent I5 region shows 1 + 3 + 2 = 6. So either recognition dropped digits, or some
+   digits came out as non-numeric words. Either way, phone protection here rests on the
+   provisional rules, not on complete-number detection.
+4. **Two leak events:** `leak:email` (during I3) and `leak:intro` (around I4/I5). Part of the email
+   and part of a name span went out before the rest was flagged. An earlier `mask:intro` at
+   the very start, before any script line, may be a false positive on warm-up speech.
+
+**Delay (Cedar, worker hold only):** 5 s averages 0.8–3.4 s; maximum 4.3 s. The upper end is
+higher than in test 3, as expected: the end-of-speech fix holds utterances that end on a number.
