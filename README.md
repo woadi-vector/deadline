@@ -1,8 +1,10 @@
-# DeadLine — Anonymous Call (Milestone 1)
+# DeadLine
 
-A two-person anonymous phone call where the **only** audio either caller hears is server-filtered. This repository contains the first milestone: a technical test for two consenting adult testers in two browsers. It is **not** a production product.
+A late-night phone line for anonymous dating calls. Two callers talk by voice; the only audio either one hears has been filtered by a server worker that holds the speech briefly and replaces phone numbers, email addresses, and self-introduced names with telephone-style static. After a call, each caller can privately choose to talk again; if both say yes and both come back at the scheduled time, the line rings for a return call.
 
-> Built in Kiro IDE on Windows. Concept work started in ChatGPT before the build moved into Kiro. Spec lives in `.kiro/specs/anonymous-call/`; Kiro feature evidence is in `docs/KIRO-USAGE.md`.
+**Status: a working technical prototype for consenting adult testers, not a production service.** Redaction is experimental and can miss things. Nothing here makes anyone anonymous; voice and conversation content can still identify people. Use only fictional details when testing.
+
+> Built in Kiro IDE on Windows. Concept work started in ChatGPT before the build moved into Kiro. Specs: `.kiro/specs/anonymous-call/` (milestone 1) and `.kiro/specs/return-call/` (milestone 2). Kiro feature evidence: `docs/KIRO-USAGE.md`.
 
 ## Provenance
 
@@ -15,83 +17,76 @@ A two-person anonymous phone call where the **only** audio either caller hears i
 - **Everything else was built in Kiro.** No application code existed in this workspace before the session, which began after the build window opened (9 a.m. Pacific, Oct 30). The first Kiro output, the spec files, appears at 10:15 a.m. Pacific.
 - **Version control** started on 2026-11-07. The first commit is labelled as a snapshot of earlier work, not a reconstructed history.
 
-## What this milestone proves
+## What works, and how it was checked
 
-1. **Server-enforced track isolation** — neither caller can reach the other's raw microphone track, and the isolation survives a modified caller client that loosens its own publication permissions.
-2. **A failure hold** — if processing fails or falls behind, output is held and a reconnecting state is shown; the connection never falls back to direct audio.
-3. (Next phase) **Buffered redaction** of identifying speech — added only after the isolation + failure-hold tests pass.
+| Feature | Evidence | Scope |
+|---|---|---|
+| Server-enforced isolation: neither caller can reach the other's raw microphone, including with a modified client | `tests/test_isolation.py` 10/10 | Live local LiveKit |
+| Fail-closed audio: if recognition fails, falls behind, or is missing, audio is held, never passed through | isolation test D; redaction tests | Simulated and live local |
+| Buffered redaction on real speech recognition (Deepgram Nova-3) | Six live listening tests, 2026-11-07 to 11-24 (`.kiro/specs/anonymous-call/LIVE-TEST-2-runsheet.md`) | One tester, one machine, scripted fictional lines |
+| Return call: private choice, identical instructions for every Yes, one ring on mutual yes plus mutual presence, identical outcome for a decline and a no-show | 13 unit tests; two-path browser test 13/13; demo-off test 11/11 (`docs/evidence/return-call-*.txt`) | Local, with the **mock** recognizer |
 
-## Architecture: two-room token-grant isolation
-
-LiveKit offers no server-enforced *per-track* subscribe deny that a client cannot override (publisher-side `setTrackSubscriptionPermissions` is caller-controlled; a server unsubscribe isn't persistent; `ParticipantPermission` is boolean-only). Robust isolation therefore rests on **token grants** (`canSubscribe`/`canPublish`), which are JWT-signed by the server and unforgeable. Audio is split across two rooms:
-
-- **Ingest room** — callers publish their mic here. Caller tokens: `canPublish=true, canSubscribe=false`. The worker (`canSubscribe=true`) is the only subscriber. A caller literally cannot subscribe to the partner's mic because the token forbids it server-side.
-- **Playout room** — the worker publishes cleaned tracks here. Caller tokens: `canSubscribe=true, canPublish=false`. Each caller subscribes only to the cleaned track meant for them and cannot publish.
-
-The worker bridges ingest → (STT + detect + replace) → playout. See `.kiro/specs/anonymous-call/design.md`.
+**Measured on real speech** (one tester; not a real-world rate): the worker holds audio about 2.6–3.5 s. Phone numbers and a spoken name were masked. Emails were masked when spoken without a pause. With a pause of about 2.5 s or more inside an email, the start of the address was heard (recorded as a leak). Some ordinary numbers that Deepgram splits across a pause ("twenty eight", "nine thirty") are masked by mistake.
 
 ## Honest limitations
 
-- Cross-call clues and contextual identification are not addressed by this milestone.
-- The detector catches only direct identifiers (phone numbers, emails, self-introductions); it does **not** guarantee zero leaks.
-- Latency and masking are measured and reported, not assumed.
+- Detection covers direct identifiers only: phone numbers, emails, and explicit self-introductions. Contextual clues (employer, neighborhood, schedule) aren't detected. Zero leaks is not claimed.
+- A fixed 2.5 s buffer can't protect an identifier whose end arrives more than about 2.5 s after its start.
+- A missing leak event doesn't prove nothing escaped: the worker can only report identifiers it recognized.
+- One shared line: one pair at a time; other callers get "line busy".
+- The return call must be resumed in the same browser profile.
+- Not yet tested with two people on two devices.
+
+## Try it locally
+
+Requirements: Windows (the verified path), Node 24, Python 3.12, Chrome. You need a LiveKit API key and secret of your choice (local server) and, for real redaction, a Deepgram key with a spending limit you're comfortable with.
+
+1. **LiveKit server** (repo root): put a generated secret in `.env` and `livekit.local.yaml` (both gitignored), then start `bin\livekit-server.exe --config livekit.local.yaml --node-ip 127.0.0.1`.
+2. **Worker**: copy `worker/.env.example` to `worker/.env` and fill it in.
+   - Real recognition: `tools\live\start-live-window.ps1 -WindowId <new-id>`. It enforces a usage cap and a five-minute test window.
+   - No cost: run `tests\mock_deepgram.py --port 8765` with the worker's Python, then `tools\live\start-mock-worker.ps1`. The mock recognizes nothing, so audio is effectively **unredacted**, and a red banner says so.
+3. **Client**: copy `client/.env.local.example` to `client/.env.local`, then in `client/` run `npm install` and `npm run dev`. Open the local URL in two browser sessions (for example a normal window and a second browser profile), pick distinct nicknames, and pick up.
+
+### Return call and the demo clock (for judges)
+
+Start the client with `DEMO_CONTROLS=1`.
+1. Make a first call, then hang up in both sessions.
+2. Each caller answers "Talk again?", then presses **Confirm choice**.
+3. A Yes caller sees **"DEMO — Advance to tomorrow's call time"**. It moves the server's clock forward to the return time, and a yellow banner shows the clock is not real time.
+4. The line rings once only if both chose Yes and both are on the page. Otherwise, at the end of the arrival window, the caller who came back sees "Tonight's return window has closed." It's the same whether the other caller declined or didn't return.
+
+Timing is configurable: `RETURN_CHOICE_MINUTES` (30), `RETURN_DELAY_MINUTES` (1440), `RETURN_WINDOW_MINUTES` (15), `RETURN_RING_SECONDS` (45). Demo mode isn't private: its banner is visible to everyone on the test server.
+
+## Tests
+
+| Command | What |
+|---|---|
+| `tests\run_fast.py` (worker Python) | Redaction fixtures, email recognition, mock-Deepgram adapter, diagnostics guards, property-based tests (also run by the Kiro save hook) |
+| `tools\live\run-isolation.ps1` | Isolation and failure-hold against the local LiveKit server |
+| `node --test tests/returnLogic.test.mts` (in `client/`) | Return-call rules, with injected clocks |
+| `diag-check.mjs`, `return-call.mjs`, `return-demo-off.mjs` (in `tools/e2e/`) | Browser checks with fake microphones against the mock worker; each file's header lists the client settings it needs |
+
+## Architecture: two-room token-grant isolation
+
+LiveKit has no server-enforced per-track subscribe restriction that a client can't override, so isolation rests on **token grants**, which the server signs:
+
+- **Ingest room:** callers publish their microphone (`canPublish=true, canSubscribe=false`). Only the worker subscribes.
+- **Playout room:** the worker publishes one cleaned track per caller. Callers can only subscribe (`canPublish=false, canSubscribe=true, canPublishData=false`).
+
+The worker bridges ingest → speech recognition → detection → static replacement → playout. Return calls use the same rooms and identical grants (verified by decoding issued tokens). Details: `.kiro/specs/anonymous-call/design.md`, `.kiro/specs/return-call/design.md`.
 
 ## Stack (pinned)
 
-- Client: Next.js 16 + TypeScript, `livekit-client@2.23.0`, `livekit-server-sdk@2.19.2`
-- Worker: Python, `livekit-agents@1.8.10` (uses `livekit` rtc + `livekit-api`)
-- STT: Deepgram behind a swappable interface — **disabled until credentials and a spending cap are supplied**
-- LiveKit: self-hosted open-source server (local, no cloud charges)
+- Client: Next.js 16.4.6, React 19.3, `livekit-client` 2.23.0, `livekit-server-sdk` 2.19.2
+- Worker: Python, `livekit` 1.1.21, `livekit-api` 1.2.2, `aiohttp` 3.14.5, `numpy` 2.5.4 (tests: `hypothesis` 6.170.15)
+- Speech recognition: Deepgram Nova-3 streaming, `mip_opt_out=true` on every connection
+- LiveKit: self-hosted open-source server 1.13.11
 
-## Running locally
+## Privacy and secrets
 
-### 1. LiveKit server (native binary — verified path)
-
-```pwsh
-# repo root — generate a secret, put it in .env (gitignored) as LIVEKIT_API_SECRET, then start the server
-python -c "import secrets; print(secrets.token_hex(32))"
-.\bin\livekit-server.exe --config livekit.local.yaml --node-ip 127.0.0.1
-```
-
-Docker is an alternative (`docker compose up -d` with `livekit-dev.yaml`), kept but unverified here because the Docker daemon was down during this work.
-
-### 2. Worker (for the two-browser UI; joins the fixed call rooms)
-
-```pwsh
-cd worker
-# fill in worker/.env (copy from worker/.env.example) with the same key/secret
-.\.venv\Scripts\python.exe main.py
-```
-
-### 3. Client
-
-```pwsh
-cd client
-# fill in client/.env.local (copy from client/.env.local.example)
-npm run dev
-# open http://localhost:3000 in two browsers with distinct nicknames
-```
-
-### 4. Tests
-
-Isolation, relay, failure-hold, and own-output denial (live, against the server):
-
-```pwsh
-# repo root, with the LiveKit server running
-$env:LIVEKIT_URL='ws://localhost:7880'; $env:LIVEKIT_API_KEY='devkey'
-$env:LIVEKIT_API_SECRET = (Select-String -Path worker/.env -Pattern '^LIVEKIT_API_SECRET=' | ForEach-Object { ($_ -split '=',2)[1] })
-worker\.venv\Scripts\python.exe tests\test_isolation.py
-```
-
-Simulated-STT redaction pipeline fixtures (deterministic transcripts; no server needed; labeled simulated — do not prove real recognition accuracy):
-
-```pwsh
-worker\.venv\Scripts\python.exe tests\test_redaction.py
-```
-
-## Secrets
-
-All credentials live in gitignored `.env` / `.env.local` files. No secrets are committed. No paid service runs until credentials and a spending limit are supplied.
+- No audio, transcripts, or detector output are stored. Diagnostics are content-free (counts, levels, span kinds).
+- The return call stores only opaque IDs, choices, the schedule, and an expiry, and deletes them when the opportunity ends.
+- Credentials live in gitignored env files. Deepgram has no hard spending cap; the worker enforces a local estimate and a test window.
 
 ## License
 
