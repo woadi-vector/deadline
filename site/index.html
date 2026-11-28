@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Join the test list</title>
+    <meta name="description" content="A voice-first way to meet people: no photos, no profiles, just a phone call. Join the test list." />
+    <meta property="og:title" content="Join the test list" />
+    <meta property="og:description" content="A voice-first way to meet people: no photos, no profiles, just a phone call. Now inviting a small group of testers." />
+    <meta name="robots" content="noindex" />
+    <link rel="stylesheet" href="styles.css" />
+    <script src="config.js"></script>
+    <script src="app.js" defer></script>
+  </head>
+  <body>
+    <main class="page">
+      <p class="preview" id="preview" hidden role="note">
+        Preview mode: this page isn't connected to a sign-up list yet, so nothing you enter is sent.
+      </p>
+
+      <header class="hero">
+        <p class="kicker">Invite-only test</p>
+        <h1 id="title">A late-night voice line</h1>
+        <p class="lede">
+          Meet people the old way: a phone call. No photos, no profiles, no swiping. You talk, and you decide
+          privately whether you'd like to talk again.
+        </p>
+        <ul class="facts">
+          <li>Voice only, in your browser.</li>
+          <li>The line holds speech for a few seconds and replaces phone numbers, emails, and names with static. That's
+            experimental and can miss things.</li>
+          <li>This is an early test with a small group. Adults only.</li>
+        </ul>
+      </header>
+
+      <section class="card" id="form-card" aria-labelledby="form-title">
+        <h2 id="form-title">Join the test list</h2>
+        <p class="hint">We'll use this only to invite you to a test session near you, with people who share your interests.</p>
+
+        <form id="waitlist" novalidate>
+          <div class="field">
+            <label for="email">Email</label>
+            <input id="email" name="email" type="email" autocomplete="email" required maxlength="120" />
+            <p class="error" id="email-error" hidden>Enter an email address so we can send your invite.</p>
+          </div>
+
+          <fieldset class="field">
+            <legend>Where are you?</legend>
+            <div class="row">
+              <div>
+                <label for="city">City or metro area</label>
+                <input id="city" name="city" autocomplete="address-level2" required maxlength="60" />
+              </div>
+              <div>
+                <label for="region">State or province</label>
+                <input id="region" name="region" autocomplete="address-level1" required maxlength="60" />
+              </div>
+            </div>
+            <label for="country">Country</label>
+            <select id="country" name="country" autocomplete="country-name" required>
+              <option value="">Choose…</option>
+              <option>United States</option>
+              <option>Canada</option>
+              <option>United Kingdom</option>
+              <option>Australia</option>
+              <option>Other</option>
+            </select>
+            <p class="error" id="location-error" hidden>Add your city, state or province, and country.</p>
+          </fieldset>
+
+          <fieldset class="field">
+            <legend>What are you into? <span class="sub">Pick up to five.</span></legend>
+            <div class="chips" id="interests">
+              <label><input type="checkbox" name="interests" value="Music" /> Music</label>
+              <label><input type="checkbox" name="interests" value="Live shows" /> Live shows</label>
+              <label><input type="checkbox" name="interests" value="Books" /> Books</label>
+              <label><input type="checkbox" name="interests" value="Film and TV" /> Film and TV</label>
+              <label><input type="checkbox" name="interests" value="Food and cooking" /> Food and cooking</label>
+              <label><input type="checkbox" name="interests" value="Outdoors" /> Outdoors</label>
+              <label><input type="checkbox" name="interests" value="Fitness" /> Fitness</label>
+              <label><input type="checkbox" name="interests" value="Sports" /> Sports</label>
+              <label><input type="checkbox" name="interests" value="Travel" /> Travel</label>
+              <label><input type="checkbox" name="interests" value="Art and design" /> Art and design</label>
+              <label><input type="checkbox" name="interests" value="Games" /> Games</label>
+              <label><input type="checkbox" name="interests" value="Tech" /> Tech</label>
+              <label><input type="checkbox" name="interests" value="Faith and spirituality" /> Faith and spirituality</label>
+              <label><input type="checkbox" name="interests" value="Volunteering" /> Volunteering</label>
+              <label><input type="checkbox" name="interests" value="Pets" /> Pets</label>
+              <label><input type="checkbox" name="interests" value="Nightlife" /> Nightlife</label>
+            </div>
+            <label for="interests_other">Anything else? <span class="sub">(optional)</span></label>
+            <input id="interests_other" name="interests_other" maxlength="80" />
+            <p class="error" id="interests-error" hidden>Pick at least one interest, and no more than five.</p>
+          </fieldset>
+
+          <div class="field checks">
+            <label><input type="checkbox" id="adult" name="adult" required /> I'm 18 or older.</label>
+            <label>
+              <input type="checkbox" id="consent" name="consent" required />
+              It's OK to email me about this test. I've read the <a href="privacy.html">privacy note</a>.
+            </label>
+            <p class="error" id="checks-error" hidden>Please confirm both to join.</p>
+          </div>
+
+          <button class="btn" type="submit" id="submit">Join the test list</button>
+          <p class="error" id="send-error" hidden role="alert">Couldn't send right now. Please try again in a moment.</p>
+        </form>
+      </section>
+
+      <section class="card thanks" id="thanks" hidden aria-live="polite">
+        <h2>You're on the list.</h2>
+        <p>We'll email you when there's a test session for your area and interests. There's nothing else to do for now.</p>
+        <p class="hint" id="thanks-preview" hidden>(Preview mode: nothing was actually sent.)</p>
+      </section>
+
+      <footer class="foot">
+        <p>Early test. Not a public service yet. <a href="privacy.html">Privacy note</a></p>
+      </footer>
+    </main>
+  </body>
+</html>
