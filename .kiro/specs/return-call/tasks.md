@@ -55,12 +55,12 @@ Levels: **U** unit (injected clocks and config), **A** API in-process, **E** two
 - [x] **TR1.1** `clock.ts`, `returnConfig.ts` (AT-R15).
 - [x] **TR1.2** `returnStore.ts`: record (design §3 fields only), atomic file, deletion sweep, fail closed on corrupt (AT-R11, AT-R19, AT-R21).
 - [x] **TR1.3** Lifecycle and views; privacy-isolated builders; ring once; start-only window (AT-R1–R6, AT-R10).
-- [~] **TR1.4** Client unit-test runner: `cd client; node --test tests/returnLogic.test.mts` (Node built-in type stripping; 13 tests). Not yet in a fast suite or the save hook (which watches `worker/` only).
+- [ ] **TR1.4** Client unit-test runner: `cd client; node --test tests/returnLogic.test.mts` (Node built-in type stripping; 13 tests). Not yet in a fast suite or the save hook (which watches `worker/` only).
 
 ### Phase R2 — First-call integration
 - [x] **TR2.1** Token route: call registry, `lineKey`, `409 line_busy` (AT-R18).
 - [x] **TR2.2** `/api/call/seen`, `/api/call/ended` (AT-R18).
-- [~] **TR2.3** Re-run milestone-1 E2E: `diag-check.mjs` 16/16 after the change. `two-browser.mjs` not re-run.
+- [ ] **TR2.3** Re-run milestone-1 E2E: `diag-check.mjs` 16/16 after the change. `two-browser.mjs` not re-run.
 
 ### Phase R3 — Return API
 - [x] **TR3.1** `offer`, `choose`, `status`, `answer`, `hangup` (AT-R7–R9, AT-R17, AT-R22).
@@ -76,7 +76,7 @@ Levels: **U** unit (injected clocks and config), **A** API in-process, **E** two
 
 ### Phase R6 — End-to-end and evidence
 - [x] **TR6.1** `tools/e2e/return-call.mjs`: S1–S6 on the mock STT; results to `docs/evidence/`.
-- [~] **TR6.2** `docs/KIRO-USAGE.md` and evidence updated. Open: README section for judges and a checkpoint.
+- [ ] **TR6.2** `docs/KIRO-USAGE.md` and evidence updated. Open: README section for judges and a checkpoint.
 - [ ] **TR6.3** (Optional, explicit authorization only) one live mutual-yes return call on real STT.
 
 ## Verification status (2026-11-24, local prototype)
