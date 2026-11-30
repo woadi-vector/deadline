@@ -48,3 +48,8 @@ tools/e2e/.worker-stopped
 
 # return-call metadata store (milestone 2 draft; metadata only, never audio or transcripts)
 client/.data/
+
+# Demo recordings and render outputs (the published copies live in site/demo/audio/)
+tools/demo/rec/
+tools/demo/out-mock/
+tools/demo/out-live/

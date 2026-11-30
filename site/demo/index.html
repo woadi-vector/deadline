@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>DeadLine: click-through demo (simulation)</title>
+  <link rel="stylesheet" href="app.css">
+  <link rel="stylesheet" href="demo.css">
+</head>
+<body>
+  <header class="demohead">
+    <p class="brand">DeadLine</p>
+    <p class="tagline">Talk before you trade profiles.</p>
+    <p class="simbanner" role="note">
+      SIMULATION. No microphone, no live call, and nothing you click is sent anywhere.
+      The screens use the app's own text. The audio is a fictional script, recorded once and
+      processed once by DeadLine's real pipeline. See "What's real here" at the end.
+    </p>
+  </header>
+
+  <main class="demo">
+    <section class="guide" aria-labelledby="step-title">
+      <p class="stepcount" id="step-count"></p>
+      <h1 id="step-title"></h1>
+      <div id="step-body" class="stepbody"></div>
+      <div class="stepnav">
+        <button class="btn ghost small" id="back" type="button">Back</button>
+        <button class="btn" id="next" type="button">Next</button>
+      </div>
+      <ol class="dots" id="dots" aria-label="Steps"></ol>
+    </section>
+
+    <section class="phones" aria-label="The two callers' screens">
+      <figure class="caller">
+        <figcaption>Cedar's phone</figcaption>
+        <div class="phone" id="phone-a" aria-live="polite"></div>
+      </figure>
+      <figure class="caller">
+        <figcaption id="label-b">Maple's phone</figcaption>
+        <div class="phone" id="phone-b" aria-live="polite"></div>
+      </figure>
+    </section>
+  </main>
+
+  <footer class="demofoot">
+    Prototype for consenting adult testers. Redaction is experimental and can miss things.
+    Voice and conversation can still identify people.
+  </footer>
+  <script src="demo.js"></script>
+</body>
+</html>
