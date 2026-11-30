@@ -56,6 +56,22 @@ Start the client with `DEMO_CONTROLS=1`.
 4. The line rings once only if both chose Yes and both are on the page. Otherwise, at the end of the arrival window, the caller who came back sees "Tonight's return window has closed." It's the same whether the other caller declined or didn't return.
 
 Timing is configurable: `RETURN_CHOICE_MINUTES` (30), `RETURN_DELAY_MINUTES` (1440), `RETURN_WINDOW_MINUTES` (15), `RETURN_RING_SECONDS` (45). Demo mode isn't private: its banner is visible to everyone on the test server.
+#### Return-call status (what is and isn't verified)
+The return call is a **local prototype checked on the mock recognizer**. The mock recognizes nothing, so the audio in these runs was unredacted and the red banner was showing. It has **not** run with real speech recognition.
+| Check | Result | Scope |
+|---|---|---|
+| Return-call rules, injected clocks (`client/tests/returnLogic.test.mts`) | 13/13 | Unit |
+| Two browser sessions, both paths (`tools/e2e/return-call.mjs`): both return and complete a second call; one returns alone and sees the neutral ending | 13/13 | Mock recognizer, fake microphones |
+| Demo mode off (`tools/e2e/return-demo-off.mjs`): demo endpoints return 404, no control or banner, a real-time ring works, and decoded return-call token grants equal the first-call grants | 11/11 | Mock recognizer |
+| Isolation after the change (`tests/test_isolation.py`) | 10/10 | Live local LiveKit |
+| First-call browser check after the change (`diag-check.mjs`) | 16/16 | Mock recognizer |
+| **One live mutual-yes return call on real recognition** | **Pending** | Needs the author's explicit authorization. It makes billable Deepgram calls, so it hasn't run. |
+Not verified, so don't read the table as more than it says:
+- A passing browser check shows signals and page states. It doesn't show that anyone heard the call.
+- Unit tests only (not in a browser): a ring that starts in minute 14 and is answered after the window, and a no-show giving the same views as a decline. The browser run covered the decline only.
+- Not run: the corrupt-store check, timing measurement, a refresh while waiting, and `two-browser.mjs` after the change.
+- Not tested with two people on two devices. The return call must be resumed in the same browser profile.
+Full evidence and the acceptance-test table: `docs/evidence/return-call-prototype.txt`, `docs/evidence/return-call-demo-off-and-grants.txt`, `.kiro/specs/return-call/tasks.md`, and `.kiro/specs/return-call/CHECKPOINT-prototype.md`.
 
 ## Tests
 

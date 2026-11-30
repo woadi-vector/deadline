@@ -318,3 +318,4 @@ Attribution is kept honest: "Kiro found" vs "the author caught in review; Kiro f
   Decoded return-call token grants equal the first-call and intended permissions; tokens not
   recorded. The production build also flagged a store path that traced the whole project,
   which Kiro fixed. Evidence: `docs/evidence/return-call-demo-off-and-grants.txt`.
+- 2026-11-24: return-call checkpoint written (`.kiro/specs/return-call/CHECKPOINT-prototype.md`) and a return-call status table added to the judges' README (TR6.2). Both restate existing evidence only: unit 13/13, browser 13/13, demo-off 11/11, isolation 10/10, diag-check 16/16, all on the mock recognizer. The live return-call test (TR6.3) is pending, needs the author's explicit authorization, and has not run. No new Kiro feature; the Specs row is unchanged.

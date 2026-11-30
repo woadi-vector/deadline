@@ -76,7 +76,7 @@ Levels: **U** unit (injected clocks and config), **A** API in-process, **E** two
 
 ### Phase R6 — End-to-end and evidence
 - [x] **TR6.1** `tools/e2e/return-call.mjs`: S1–S6 on the mock STT; results to `docs/evidence/`.
-- [ ] **TR6.2** `docs/KIRO-USAGE.md` and evidence updated. Open: README section for judges and a checkpoint.
+- [x] **TR6.2** `docs/KIRO-USAGE.md` and evidence updated; README section for judges (return-call status) and `CHECKPOINT-prototype.md` written 2026-11-24.
 - [ ] **TR6.3** (Optional, explicit authorization only) one live mutual-yes return call on real STT.
 
 ## Verification status (2026-11-24, local prototype)
