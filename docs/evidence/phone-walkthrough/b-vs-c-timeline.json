@@ -1,11 +1,11 @@
 {
  "B": [
   {
-   "at": 21,
+   "at": 25,
    "text": "Your return call Tuesday, December # at #:# PM CST, until #:# PM CST. Come back using this browser. If you both come back during that time, the line will ring. DEMO — Advance to tomorrow's call time Moves this test server's clock forward. Both callers must still choose Yes and come back.",
    "btns": [
     "DEMO — Advance to tomorrow's call time",
-    "Test sound",
+    "submit",
     "ringer"
    ],
    "title": "DeadLine — anonymous line",
@@ -16,12 +16,12 @@
    }
   },
   {
-   "at": 423,
+   "at": 428,
    "text": "Your line is open Tuesday, December # at #:# PM CST, until #:# PM CST. Come back using this browser. Keep this page open. If you both come back during this time, the line will ring. DEMO — Advance to tomorrow's call time Moves this test server's clock forward. Both callers must still choose Yes and come back.",
    "btns": [
     "Reset demo clock",
     "DEMO — Advance to tomorrow's call time",
-    "Test sound",
+    "submit",
     "ringer"
    ],
    "title": "DeadLine — anonymous line",
@@ -32,12 +32,12 @@
    }
   },
   {
-   "at": 62310,
-   "text": "Tonight’s return window has closed. Back to the line",
+   "at": 62315,
+   "text": "The return window has closed. Back to the line",
    "btns": [
     "Reset demo clock",
     "Back to the line",
-    "Test sound",
+    "submit",
     "ringer"
    ],
    "title": "DeadLine — anonymous line",
@@ -50,11 +50,11 @@
  ],
  "C": [
   {
-   "at": 18,
+   "at": 26,
    "text": "Your return call Tuesday, December # at #:# PM CST, until #:# PM CST. Come back using this browser. If you both come back during that time, the line will ring. DEMO — Advance to tomorrow's call time Moves this test server's clock forward. Both callers must still choose Yes and come back.",
    "btns": [
     "DEMO — Advance to tomorrow's call time",
-    "Test sound",
+    "submit",
     "ringer"
    ],
    "title": "DeadLine — anonymous line",
@@ -65,12 +65,12 @@
    }
   },
   {
-   "at": 419,
+   "at": 427,
    "text": "Your line is open Tuesday, December # at #:# PM CST, until #:# PM CST. Come back using this browser. Keep this page open. If you both come back during this time, the line will ring. DEMO — Advance to tomorrow's call time Moves this test server's clock forward. Both callers must still choose Yes and come back.",
    "btns": [
     "Reset demo clock",
     "DEMO — Advance to tomorrow's call time",
-    "Test sound",
+    "submit",
     "ringer"
    ],
    "title": "DeadLine — anonymous line",
@@ -81,12 +81,12 @@
    }
   },
   {
-   "at": 62287,
-   "text": "Tonight’s return window has closed. Back to the line",
+   "at": 62313,
+   "text": "The return window has closed. Back to the line",
    "btns": [
     "Reset demo clock",
     "Back to the line",
-    "Test sound",
+    "submit",
     "ringer"
    ],
    "title": "DeadLine — anonymous line",
@@ -98,7 +98,7 @@
   }
  ],
  "closedAt": {
-  "B": 62310,
-  "C": 62287
+  "B": 62315,
+  "C": 62313
  }
 }

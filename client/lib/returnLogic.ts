@@ -114,7 +114,7 @@ export function preRingView(own: OwnHalf, realNow: number, lineNow: number): Vie
   if (c === "no") return CLOSED;
   if (lineNow < own.returnAt) return { view: "instructions", returnAt: own.returnAt, windowEnd: own.windowEnd };
   if (lineNow < own.windowEnd) return { view: "waiting", returnAt: own.returnAt, windowEnd: own.windowEnd };
-  return CLOSED; // the client shows "Tonight's return window has closed." from its own memory
+  return CLOSED; // the client shows "The return window has closed." from its own memory
 }
 
 export function attemptActive(rec: PairRecord, lineNow: number): boolean {

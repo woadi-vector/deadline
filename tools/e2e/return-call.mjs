@@ -151,10 +151,10 @@ await aspen.ctx.close(); // the decliner is gone
 await juniper.page.getByTestId("demo-advance").click();
 await juniper.page.getByText("Your line is open").waitFor({ timeout: 15000 });
 check("P2 the lone caller waits; no ring", !(await juniper.page.getByTestId("answer").isVisible()));
-await juniper.page.getByText("Tonight\u2019s return window has closed.").waitFor({ timeout: 120000 });
-check("P2 the lone caller sees 'Tonight's return window has closed.' at the window end", true);
+await juniper.page.getByText("The return window has closed.").waitFor({ timeout: 120000 });
+check("P2 the lone caller sees 'The return window has closed.' at the window end", true);
 await juniper.page.reload();
-await juniper.page.getByText("Tonight\u2019s return window has closed.").waitFor({ timeout: 10000 });
+await juniper.page.getByText("The return window has closed.").waitFor({ timeout: 10000 });
 check("P2 refresh after the window restores the same ending", true);
 await juniper.page.getByRole("button", { name: "Reset demo clock" }).click().catch(() => {});
 await juniper.ctx.close();

@@ -303,3 +303,13 @@ body {
 .choice { display: flex; gap: 18px; justify-content: center; margin: 10px 0; }
 .choice label { display: flex; gap: 6px; align-items: center; cursor: pointer; }
 .status.return { display: grid; gap: 8px; justify-items: center; }
+
+/* Phone-width touch targets and collapsed diagnostics (2026-11-30 walkthrough) */
+.btn.small { min-height: 44px; }
+.choice label { min-height: 44px; min-width: 88px; padding: 0 14px; justify-content: center; border: 1px solid var(--line); border-radius: 12px; }
+.choice input[type="radio"] { width: 22px; height: 22px; margin: 0; accent-color: var(--accent); }
+.audiocheck-row label[for="ringer"] { display: flex; align-items: center; gap: 8px; min-height: 44px; cursor: pointer; }
+.audiocheck-row input[type="checkbox"] { width: 22px; height: 22px; margin: 0; accent-color: var(--accent); }
+details.audiocheck > summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; margin: 0; }
+details.audiocheck[open] > summary { margin-bottom: 8px; }
+.demobanner .btn.demoreset { color: #2a2100; border-color: #2a2100; background: rgba(255, 255, 255, 0.35); font-weight: 600; }

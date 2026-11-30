@@ -75,6 +75,12 @@ interface State {
   presence: Map<string, number>;
   file: StoreFile | null; // loaded lazily
   lock: Promise<unknown>;
+  operatorLost?: OperatorLost | null;
+}
+/** A line holder's page saw the worker heartbeat stop (message choice only, never access). */
+interface OperatorLost {
+  at: number; // real ms
+  holder: string; // "call:<callId>" or "pair:<pairId>"
 }
 
 const g = globalThis as unknown as { __deadlineReturn?: State };
@@ -201,22 +207,49 @@ function returnCallActive(f: StoreFile, lineNow: number): boolean {
 // First call (milestone-1 flow)
 // ---------------------------------------------------------------------------
 
-export type JoinResult = { callId: string } | "busy";
+export type JoinResult = { callId: string } | "busy" | "operator_lost";
 
-/** Called by the token route for a first-call pick-up. */
-export function joinLine(callerId: string, identity: string): Promise<JoinResult> {
+/** Does the holder named in an operator-lost report still occupy the line? */
+function holderOccupies(f: StoreFile, holder: string, lineNow: number): boolean {
+  if (holder.startsWith("call:")) return S.call !== null && `call:${S.call.callId}` === holder && S.call.callers.length > 0;
+  const p = f.pairs.find((x) => `pair:${x.pairId}` === holder);
+  return p !== undefined && (p.inCall || attemptActive(p, lineNow));
+}
+
+/**
+ * The line is occupied. Is that because a crashed worker left the holders behind? True only
+ * when a holder's page reported the worker heartbeat stopping, that holder still occupies the
+ * line, and the worker listed now joined before the report (not a restarted worker). This only
+ * chooses the message a new caller sees; it never frees a slot or grants anything.
+ */
+function busyBecauseOperatorLost(f: StoreFile, c: Clocks, operatorSince: number | null): boolean {
+  const lost = S.operatorLost;
+  if (!lost) return false;
+  if (!holderOccupies(f, lost.holder, c.lineNow)) {
+    S.operatorLost = null;
+    return false;
+  }
+  return operatorSince === null || operatorSince <= lost.at;
+}
+
+/**
+ * Called by the token route for a first-call pick-up. `operatorSince` is when the listed
+ * worker joined the playout room (null if none is listed).
+ */
+export function joinLine(callerId: string, identity: string, operatorSince: number | null = null): Promise<JoinResult> {
   return withLock(async () => {
     const f = await load();
     const c = clocks(f);
     const changed = sweepLine(f, c) || sweepPairs(f, c);
     if (changed) await save(f);
-    if (returnCallActive(f, c.lineNow)) return "busy";
+    const busy = () => (busyBecauseOperatorLost(f, c, operatorSince) ? "operator_lost" : "busy");
+    if (returnCallActive(f, c.lineNow)) return busy();
     const caller: Caller = { callerId, identity, lastSeen: c.realNow };
     if (!S.call) {
       S.call = { callId: randomBytes(12).toString("hex"), callers: [caller], seenTogether: false, lastCheck: 0 };
       return { callId: S.call.callId };
     }
-    if (S.call.callers.length >= 2) return "busy";
+    if (S.call.callers.length >= 2) return busy();
     S.call.callers.push(caller);
     return { callId: S.call.callId };
   });
@@ -246,6 +279,27 @@ export function callSeen(
         /* LiveKit unreachable: not observed */
       }
     }
+    return true;
+  });
+}
+
+/**
+ * A line holder's page saw the worker heartbeat stop. Recorded only for a caller who holds the
+ * line now (the open first call, or a pair in its ring or return call). It changes which message
+ * a new caller gets on an occupied line; it never frees a slot. Returns whether it was recorded.
+ */
+export function reportOperatorLost(callerId: string): Promise<boolean> {
+  return withLock(async () => {
+    const f = await load();
+    const c = clocks(f);
+    let holder: string | null = null;
+    if (S.call && S.call.callers.some((x) => x.callerId === callerId)) holder = `call:${S.call.callId}`;
+    else {
+      const p = f.pairs.find((x) => sideOf(x, callerId) !== null && (x.inCall || attemptActive(x, c.lineNow)));
+      if (p) holder = `pair:${p.pairId}`;
+    }
+    if (!holder) return false;
+    S.operatorLost = { at: c.realNow, holder };
     return true;
   });
 }

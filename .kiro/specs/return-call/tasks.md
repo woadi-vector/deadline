@@ -34,6 +34,8 @@ Levels: **U** unit (injected clocks and config), **A** API in-process, **E** two
 | AT-R20 | NFR-R5, AC-R9 | I | Isolation suite with return-call tokens; grant inspection | Grants identical to milestone 1; isolation 10/10 |
 | AT-R21 | design §10 | A | Corrupt the store file | Return APIs answer 503; nothing rings; first call still works |
 | AT-R22 | FR-R3 (timing) | U, A | Code check: no partner-dependent awaits. Time 200 replies per partner state. | No such awaits; medians within noise. Reported as a measurement, not a guarantee. |
+| AT-R23 | FR-R5b (**partner leaves before the ring**) | U, E | A and B Yes; B closes the tab 5 s before the window opens; A waits | No ring. A's view sequence, timing, controls, and replies equal AT-R7 at every step |
+| AT-R24 | FR-R5c (**partner leaves after the ring starts**) | U, E | Mutual Yes, both check in, ring starts; B closes the tab 5 s into the ring | The ring lasts its original timeout; then A gets `closed` and "The return window has closed."; no second ring; nothing else about B is shown |
 
 ## End-to-end scenarios (two browsers, demo clock, mock STT)
 
@@ -45,6 +47,8 @@ Levels: **U** unit (injected clocks and config), **A** API in-process, **E** two
 | S4 refresh while waiting | S1 with A refreshing under and over the presence timeout | One ring once both are present |
 | S5 minute-14 start | S1, but both arrive with 30 s left in the window | Ring, answer past the window end, call continues |
 | S6 demo off | S1 with the flag unset | No control or banner; window at the real return time only |
+| S7 stale check-in | S3, but B closes the tab 5 s before Advance | Identical to S2 for A (FR-R5b) |
+| S8 interrupted ring | S1, but B closes the tab during the ring | Ring runs to its timeout; then the neutral outcome (FR-R5c) |
 
 ## Tasks
 
@@ -60,7 +64,7 @@ Levels: **U** unit (injected clocks and config), **A** API in-process, **E** two
 ### Phase R2 — First-call integration
 - [x] **TR2.1** Token route: call registry, `lineKey`, `409 line_busy` (AT-R18).
 - [x] **TR2.2** `/api/call/seen`, `/api/call/ended` (AT-R18).
-- [ ] **TR2.3** Re-run milestone-1 E2E: `diag-check.mjs` 16/16 after the change. `two-browser.mjs` re-run 2026-11-30: 5/6. The miss: a pick-up right after a worker crash got `409 line_busy` ("The line is busy right now") instead of "Operator unavailable", because the crashed call's callers hold the line registry until they go stale (20 s). No audio path is involved. Open: the author decides whether to change the message or the test expectation. Evidence: `docs/evidence/phone-walkthrough.txt`.
+- [x] **TR2.3** Re-run milestone-1 E2E: `diag-check.mjs` 16/16 and `two-browser.mjs` **6/6** (2026-11-30, production build, mock STT, test unchanged). The earlier 5/6 miss (a pick-up right after a worker crash got "line busy") was fixed by choosing the message from worker health; see design §12. Evidence: `docs/evidence/phone-walkthrough.txt`.
 
 ### Phase R3 — Return API
 - [x] **TR3.1** `offer`, `choose`, `status`, `answer`, `hangup` (AT-R7–R9, AT-R17, AT-R22).
@@ -78,6 +82,12 @@ Levels: **U** unit (injected clocks and config), **A** API in-process, **E** two
 - [x] **TR6.1** `tools/e2e/return-call.mjs`: S1–S6 on the mock STT; results to `docs/evidence/`.
 - [x] **TR6.2** `docs/KIRO-USAGE.md` and evidence updated; README section for judges (return-call status) and `CHECKPOINT-prototype.md` written 2026-11-24.
 - [ ] **TR6.3** (Optional, explicit authorization only) one live mutual-yes return call on real STT.
+- [x] **TR6.4** Phone-width walkthrough (`tools/e2e/phone-walkthrough.mjs`, 390x844, two sessions, mock STT): 11/11 on the production build after the UI pass. Decline vs no-show identical when the partner never checks in. Evidence: `docs/evidence/phone-walkthrough.txt`, `docs/evidence/phone-walkthrough/`.
+
+### Phase R7 — Stale presence (author decision 2026-11-30; not built)
+- [ ] **TR7.1** Fresh check-in after the window opens before any ring (FR-R5b, design §13). Unit tests for AT-R23.
+- [ ] **TR7.2** Interrupted ring keeps its original timeout, then the neutral outcome (FR-R5c). Unit tests for AT-R24.
+- [ ] **TR7.3** Walkthrough cases S7 and S8 on the mock STT; then re-scope the decline-equals-no-show wording in the README, design pack, and Devpost entry.
 
 ## Verification status (2026-11-24, local prototype)
 
@@ -92,8 +102,8 @@ E2E check passed (separate sessions, fake mic, mock STT), **—** = not run. Re-
 | AT-R4 one attempt; refresh resumes | Verified | U; E (refresh during ring: same `ringEndsAt`) |
 | AT-R5 minute-14 start | Verified (unit) | U only. Not exercised in the browser. |
 | AT-R6 after the window | Verified (unit) | U |
-| AT-R7 decline | Verified | U; E (P2: waiting, then "Tonight's return window has closed." at the window end) |
-| AT-R8 no-show equals decline | Verified (unit) | U (identical timelines). E covered the decline only. |
+| AT-R7 decline | Verified | U; E (P2: waiting, then the neutral outcome at the window end; wording now "The return window has closed.") |
+| AT-R8 no-show equals decline | Verified | U (identical timelines); E (phone walkthrough B vs C, 2026-11-30: same copy, timing within 2 ms, controls, replies, no ring) for a partner who never checks in during the window. Not covered: a partner who leaves just before or during the window (AT-R23, AT-R24). |
 | AT-R9 No caller | Verified | U; E (decliner sees "Thanks. This line is closed.") |
 | AT-R10 closed equality (No/unknown/deleted) | By construction | One code path returns the same constant; not separately tested |
 | AT-R11 deletion timing | Verified | U; store empty after both E2E paths |

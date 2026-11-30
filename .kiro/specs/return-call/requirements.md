@@ -84,9 +84,30 @@ in minute 14 of a 15-minute window and talk for as long as they like.
 
 **FR-R7 — Decline and no-show look identical.** A Yes caller who returns alone sees the
 same thing whether the other caller declined, never chose, chose Yes but didn't return, or
-left: waiting until the window ends, then the neutral outcome, **"Tonight's return window
-has closed."** The neutral outcome appears at the window end, never earlier. A Yes caller who comes back after the window sees the
+left: waiting until the window ends, then the neutral outcome, **"The return window has
+closed."** (wording changed by the author on 2026-11-30, from "Tonight's return window has closed."). The neutral outcome appears at the window end, never earlier. A Yes caller who comes back after the window sees the
 same neutral outcome.
+*Scope as verified (2026-11-30):* this holds when the other caller never checks in during the
+window. A partner who leaves just before or during the window is covered by FR-R5b and FR-R5c,
+which are specified but not yet built.
+
+**FR-R5b — Fresh check-in before any ring (stale presence, partner leaves before the ring).**
+A heartbeat can outlive the page that sent it: a tab closed less than the presence timeout
+(15 s) before the window opens still counts as present, so today the line can ring for a
+caller who is gone. That ring would tell the waiting caller the partner chose Yes. Rule: the
+ring attempt may start only after **both** callers' open pages have sent a fresh
+acknowledgment *after the arrival window opened*, each still within the presence timeout.
+A heartbeat from before the window opens never counts. Without both acknowledgments nothing
+rings, and the waiting caller sees exactly the decline flow (FR-R7): waiting until the window
+end, then the neutral outcome, with the same copy, timing, and controls.
+
+**FR-R5c — Partner leaves after the ring starts (documented limit, neutral ending).** Once
+the ring starts, both callers have learned that the other chose Yes and checked in; that
+can't be taken back, and the product doesn't claim otherwise. If either caller leaves or
+doesn't answer, the ring is **interrupted**: it keeps its original timeout (it doesn't end
+early when the partner leaves, so its length reveals nothing about *how* it ended), and the
+remaining caller then sees the neutral outcome, "The return window has closed.", with the
+same controls as FR-R7. The attempt is used (FR-R5); there is no second ring.
 
 **FR-R8 — No callers.** A caller who chooses No sees a closing message, never learns the
 other's choice, and can't join the return call.
@@ -183,6 +204,15 @@ the app remain possible clues.
 | The arrival window governs when the call can start; a pair connecting in minute 14 still gets their conversation | FR-R6 |
 | Same instructions for every Yes; ring once on mutual opt-in plus mutual presence; refresh restores own state; decline and no-show identical; demo clock exercises the same rules | FR-R3, FR-R5, FR-R7, FR-R10, FR-R11 |
 
+## 7a. Author decisions (2026-11-30)
+| Decision | Recorded in |
+|---|---|
+| Stale presence, partner leaves before the ring: require a fresh acknowledgment from both callers after the window opens; without both, the waiting caller sees the decline flow | FR-R5b |
+| Stale presence, partner leaves after the ring starts: the ring has already signaled mutual opt-in; document that limit and give the interrupted ring a neutral ending | FR-R5c |
+| Until FR-R5b and FR-R5c are built and retested, the decline-equals-no-show claim is scoped to a partner who never checks in during the window | FR-R7 |
+| Neutral outcome wording: "The return window has closed." | FR-R7 |
+| A new caller on an occupied line sees "Operator unavailable" when the worker is down (even if the crashed call still holds the line) and "The line is busy right now" when the worker is healthy | design §12 |
+
 ## 8. Open questions: all settled (author, 2026-11-24)
 
 | # | Question (verbatim from the draft) | Decision |
@@ -192,7 +222,7 @@ the app remain possible clues.
 | 3 | Should a caller be able to change a choice before the deadline? Not in this draft. | The submitted choice is final. The caller can change the selection until they press Confirm choice (FR-R2). |
 | 4 | Minimum first-call length before the offer appears (e.g. 60 s)? Not in this draft. | Offer after any server-confirmed two-person connection. Time spent waiting alone doesn't qualify (FR-R1). |
 | 5 | The single line: a return call and a new first call can't run at the same time. Is "line busy" acceptable for the demo, or should rooms be per call (worker change)? | Line busy is fine for the demo. If another call occupies the line, the pair's ring attempt is preserved, and they can still ring if the line frees up while both are present and the window is open (FR-R5a). |
-| 6 | The neutral outcome wording. Proposed: "The other line didn't pick up tonight." | "Tonight's return window has closed." (FR-R7) |
+| 6 | The neutral outcome wording. Proposed: "The other line didn't pick up tonight." | "Tonight's return window has closed." (FR-R7). Changed 2026-11-30 to "The return window has closed." |
 
 **Ring rule (author, 2026-11-24):** at most one ring attempt per pair; both chose Yes and are
 present when it starts; refreshes and status checks resume the same attempt with its original

@@ -1,125 +1,134 @@
-# Phone-width walkthrough and two-browser re-run, 2026-11-30. LOCAL ONLY: worker on the MOCK STT (no recognition,
-# audio effectively unredacted, red banner shown), fake microphones, headless Chrome, separate browser contexts at
-# 390x844 with touch. Client: DEMO_CONTROLS=1, RETURN_WINDOW_MINUTES=1, other timing defaults.
+# Phone-width walkthrough, TR2.3 re-run and regression, 2026-11-30. LOCAL ONLY: worker on the MOCK STT (no recognition,
+# audio effectively unredacted, red banner shown), fake microphones, headless Chrome, separate browser contexts.
+# Client: PRODUCTION build (next build + next start), DEMO_CONTROLS=1, RETURN_WINDOW_MINUTES=1, other timing defaults.
 # Screens and state only, not audibility. Nicknames are fictional. Screenshots: docs/evidence/phone-walkthrough/.
+#
+# History: the first walkthrough run (dev server, before the UI pass) also passed 11/11 and found the tap-target and
+# scroll problems fixed here. A harness run before that showed the stale-presence ring (spec FR-R5b/FR-R5c, not built).
+# two-browser.mjs first re-run 5/6: a pick-up right after a worker crash got "line busy"; fixed (design section 12).
+
+## Unit: client/tests/returnLogic.test.mts
+tests 13, pass 13, fail 0
+ℹ tests 13
+ℹ pass 13
+ℹ fail 0
+
+## TR2.3: tools/e2e/two-browser.mjs (unchanged test; worker terminated mid-run by the script)
+PASS Cedar alone shows Ringing (operator present, partner absent)  (Ringing… waiting for the other caller)
+PASS both callers reach Connected  (Cedar="Connected · 00:00" Maple="Connected · 00:00" after 2798ms)
+PASS each caller receives non-silent relayed audio  (peakRMS Cedar=0.2986 Maple=0.2994)
+terminated worker pid 37428
+terminated worker pid 23436
+PASS mid-call worker loss ends in 'Operator unavailable' (not endless ringing)  (Cedar="Operator unavailable" Maple="Operator unavailable")
+PASS pick-up right after a worker crash ends in 'Operator unavailable' within the bounded wait  (Operator unavailable after 269ms)
+PASS pick-up with no worker in the room shows 'Operator unavailable' immediately  (Operator unavailable after 273ms)
+console errors: 2
+  [Birch] Failed to load resource: the server responded with a status of 503 (Service Unavailable)
+  [Willow] Failed to load resource: the server responded with a status of 503 (Service Unavailable)
+
+6/6 passed (local E2E, fake media, mock STT)
+
+## tools/e2e/diag-check.mjs (summary)
+16/16 passed (fake mic, mock STT; signal not audibility)
+
+## tools/e2e/return-call.mjs (unedited output)
+== Path 1: both return and complete a second call
+PASS P1 offer appears after a server-confirmed two-person call
+PASS P1 instructions show the local return time and 'Come back using this browser'  (Cedar: "Tuesday, December 1 at 4:03 PM CST, until 4:04 PM CST." | Maple: "Tuesday, December 1 at 11:03 PM GMT+1, until 11:04 PM GMT+1.")
+PASS P1 both callers have the same return instant
+PASS BUSY line: both present in the window but no ring while another call holds the line; attempt not used  (view=waiting)
+PASS BUSY line: the line rings once it frees up
+PASS REFRESH during ring: same attempt, same timeout  (ringEndsAt 1796162662336 -> 1796162662336)
+PASS P1 second call connects through the worker
+PASS BUSY line: a pick-up during the return call gets 'line busy'
+PASS P1 both see 'Call ended.' after the second call
+== Path 2: one returns alone and sees the neutral ending
+PASS P2 the Yes caller's reply is byte-identical before and after the partner declines
+PASS P2 the lone caller waits; no ring
+PASS P2 the lone caller sees 'The return window has closed.' at the window end
+PASS P2 refresh after the window restores the same ending
+page errors: 0
+
+13/13 passed (separate sessions, fake mic, mock STT; signal not audibility)
 
 ## tools/e2e/phone-walkthrough.mjs (unedited output)
 == A: both callers join, hang up, choose Yes, return at the scheduled time (390x844, touch)
-  [A/Cedar] landing: "DEADLINE a warm, late-night line — names stay yours till the reveal Technical test — redaction is experimental and can miss things. Use only fictional details. "
-      buttons: nick | Pick up the handset | Test sound | ringer
-  [A/Maple] landing: "DEADLINE a warm, late-night line — names stay yours till the reveal Technical test — redaction is experimental and can miss things. Use only fictional details. "
-      buttons: nick | Pick up the handset | Test sound | ringer
+  [A/Cedar] landing: "DEADLINE Talk before you trade profiles. Technical test — redaction is experimental and can miss things. Use only fictional details. Your nickname for this line"
+      buttons: nick | Pick up the handset | submit | ringer
+  [A/Maple] landing: "DEADLINE Talk before you trade profiles. Technical test — redaction is experimental and can miss things. Use only fictional details. Your nickname for this line"
+      buttons: nick | Pick up the handset | submit | ringer
   [A/Cedar] ringing-alone: "Ringing… waiting for the other caller"
-      buttons: Mute my mic | Hang up | Test sound | ringer
+      buttons: Mute my mic | Hang up | submit | ringer
   [A/Cedar] connected: "Connected · 00:00 You hear only server-filtered audio."
-      buttons: Mute my mic | Hang up | Test sound | ringer
+      buttons: Mute my mic | Hang up | submit | ringer
   [A/Maple] connected: "Connected · 00:00 You hear only server-filtered audio."
-      buttons: Mute my mic | Hang up | Test sound | ringer
-  [A/Cedar] after-hangup-talk-again: "Talk again? Your choice is private. Choose by 1:46 PM CST. Once you confirm, it's final. Yes No Confirm choice"
-      buttons: radio | radio | Confirm choice(disabled) | Test sound | ringer
-  [A/Maple] after-hangup-talk-again: "Talk again? Your choice is private. Choose by 8:46 PM GMT+1. Once you confirm, it's final. Yes No Confirm choice"
-      buttons: radio | radio | Confirm choice(disabled) | Test sound | ringer
-  [A/Cedar] choice-selected-not-confirmed: "Talk again? Your choice is private. Choose by 1:46 PM CST. Once you confirm, it's final. Yes No Confirm choice"
-      buttons: radio | radio | Confirm choice | Test sound | ringer
-  [A/Cedar] choice-confirmed-instructions: "Your return call Tuesday, December 1 at 1:16 PM CST, until 1:17 PM CST. Come back using this browser. If you both come back during that time, the line will ring"
-      buttons: DEMO — Advance to tomorrow's call time | Test sound | ringer
-  [A/Maple] choice-confirmed-instructions: "Your return call Tuesday, December 1 at 8:16 PM GMT+1, until 8:17 PM GMT+1. Come back using this browser. If you both come back during that time, the line will "
-      buttons: DEMO — Advance to tomorrow's call time | Test sound | ringer
+      buttons: Mute my mic | Hang up | submit | ringer
+  [A/Cedar] after-hangup-talk-again: "Talk again? Your choice is private. Choose by 4:36 PM CST. Once you confirm, it's final. Yes No Confirm choice"
+      buttons: radio | radio | Confirm choice(disabled) | submit | ringer
+  [A/Maple] after-hangup-talk-again: "Talk again? Your choice is private. Choose by 11:36 PM GMT+1. Once you confirm, it's final. Yes No Confirm choice"
+      buttons: radio | radio | Confirm choice(disabled) | submit | ringer
+  [A/Cedar] choice-selected-not-confirmed: "Talk again? Your choice is private. Choose by 4:36 PM CST. Once you confirm, it's final. Yes No Confirm choice"
+      buttons: radio | radio | Confirm choice | submit | ringer
+  [A/Cedar] choice-confirmed-instructions: "Your return call Tuesday, December 1 at 4:06 PM CST, until 4:07 PM CST. Come back using this browser. If you both come back during that time, the line will ring"
+      buttons: DEMO — Advance to tomorrow's call time | submit | ringer
+  [A/Maple] choice-confirmed-instructions: "Your return call Tuesday, December 1 at 11:06 PM GMT+1, until 11:07 PM GMT+1. Come back using this browser. If you both come back during that time, the line wil"
+      buttons: DEMO — Advance to tomorrow's call time | submit | ringer
 PASS A: each caller's confirmation shows the return time in their own time zone
   [A/Cedar] scheduled-time-first-screen: "Ringing Answer"
-      buttons: Reset demo clock | Answer | Test sound | ringer
+      buttons: Reset demo clock | Answer | submit | ringer
   [A/Cedar] return-ringing: "Ringing Answer"
-      buttons: Reset demo clock | Answer | Test sound | ringer
+      buttons: Reset demo clock | Answer | submit | ringer
   [A/Maple] return-ringing: "Ringing Answer"
-      buttons: Reset demo clock | Answer | Test sound | ringer
+      buttons: Reset demo clock | Answer | submit | ringer
   [A/Cedar] return-call-connected: "Connected · 00:00 You hear only server-filtered audio."
-      buttons: Reset demo clock | Mute my mic | Hang up | Test sound | ringer
+      buttons: Reset demo clock | Mute my mic | Hang up | submit | ringer
   [A/Cedar] return-call-ended: "Call ended. Back to the line"
-      buttons: Reset demo clock | Back to the line | Test sound | ringer
+      buttons: Reset demo clock | Back to the line | submit | ringer
   [A/Maple] return-call-ended: "Call ended. Back to the line"
-      buttons: Reset demo clock | Back to the line | Test sound | ringer
+      buttons: Reset demo clock | Back to the line | submit | ringer
 PASS A: both callers reach the return call and see it end
 PASS B: demo clock starts at real time  (offsetMs=0)
 == B: waiting caller Juniper; partner Aspen DECLINES
-  [B/Juniper] waiter-after-own-choice: "Your return call Tuesday, December 1 at 1:16 PM CST, until 1:17 PM CST. Come back using this browser. If you both come back during that time, the line will ring"
-      buttons: DEMO — Advance to tomorrow's call time | Test sound | ringer
+  [B/Juniper] waiter-after-own-choice: "Your return call Tuesday, December 1 at 4:06 PM CST, until 4:07 PM CST. Come back using this browser. If you both come back during that time, the line will ring"
+      buttons: DEMO — Advance to tomorrow's call time | submit | ringer
   [B/Aspen] decliner-screen: "Thanks. This line is closed. Back to the line"
-      buttons: Back to the line | Test sound | ringer
-  [B/Juniper] waiter-after-partner-choice: "Your return call Tuesday, December 1 at 1:16 PM CST, until 1:17 PM CST. Come back using this browser. If you both come back during that time, the line will ring"
-      buttons: DEMO — Advance to tomorrow's call time | Test sound | ringer
-  [B/Juniper] waiter-window-closed: "Tonight’s return window has closed. Back to the line"
-      buttons: Reset demo clock | Back to the line | Test sound | ringer
+      buttons: Back to the line | submit | ringer
+  [B/Juniper] waiter-after-partner-choice: "Your return call Tuesday, December 1 at 4:06 PM CST, until 4:07 PM CST. Come back using this browser. If you both come back during that time, the line will ring"
+      buttons: DEMO — Advance to tomorrow's call time | submit | ringer
+  [B/Juniper] waiter-window-closed: "The return window has closed. Back to the line"
+      buttons: Reset demo clock | Back to the line | submit | ringer
 PASS C: demo clock starts at real time  (offsetMs=0)
 == C: waiting caller Linden; partner Willow says Yes and NEVER RETURNS
-  [C/Linden] waiter-after-own-choice: "Your return call Tuesday, December 1 at 1:18 PM CST, until 1:19 PM CST. Come back using this browser. If you both come back during that time, the line will ring"
-      buttons: DEMO — Advance to tomorrow's call time | Test sound | ringer
-  [C/Willow] no-show-partner-before-leaving: "Your return call Tuesday, December 1 at 8:18 PM GMT+1, until 8:19 PM GMT+1. Come back using this browser. If you both come back during that time, the line will "
-      buttons: DEMO — Advance to tomorrow's call time | Test sound | ringer
-  [C/Linden] waiter-after-partner-choice: "Your return call Tuesday, December 1 at 1:18 PM CST, until 1:19 PM CST. Come back using this browser. If you both come back during that time, the line will ring"
-      buttons: DEMO — Advance to tomorrow's call time | Test sound | ringer
-  [C/Linden] waiter-window-closed: "Tonight’s return window has closed. Back to the line"
-      buttons: Reset demo clock | Back to the line | Test sound | ringer
+  [C/Linden] waiter-after-own-choice: "Your return call Tuesday, December 1 at 4:08 PM CST, until 4:09 PM CST. Come back using this browser. If you both come back during that time, the line will ring"
+      buttons: DEMO — Advance to tomorrow's call time | submit | ringer
+  [C/Willow] no-show-partner-before-leaving: "Your return call Tuesday, December 1 at 11:08 PM GMT+1, until 11:09 PM GMT+1. Come back using this browser. If you both come back during that time, the line wil"
+      buttons: DEMO — Advance to tomorrow's call time | submit | ringer
+  [C/Linden] waiter-after-partner-choice: "Your return call Tuesday, December 1 at 4:08 PM CST, until 4:09 PM CST. Come back using this browser. If you both come back during that time, the line will ring"
+      buttons: DEMO — Advance to tomorrow's call time | submit | ringer
+  [C/Linden] waiter-window-closed: "The return window has closed. Back to the line"
+      buttons: Reset demo clock | Back to the line | submit | ringer
 == B vs C: what the waiting caller can observe
   B (decline) transitions:
-    +0.0s "Your return call Tuesday, December # at #:# PM CST, until #:# PM CST. Come back using this browser. If you bot" buttons=[DEMO — Advance to tomorrow's call time|Test sound|ringer] osc=2 notif=0 vib=0
-    +0.4s "Your line is open Tuesday, December # at #:# PM CST, until #:# PM CST. Come back using this browser. Keep this" buttons=[Reset demo clock|DEMO — Advance to tomorrow's call time|Test sound|ringer] osc=2 notif=0 vib=0
-    +62.3s "Tonight’s return window has closed. Back to the line" buttons=[Reset demo clock|Back to the line|Test sound|ringer] osc=2 notif=0 vib=0
+    +0.0s "Your return call Tuesday, December # at #:# PM CST, until #:# PM CST. Come back using this browser. If you bot" buttons=[DEMO — Advance to tomorrow's call time|submit|ringer] osc=2 notif=0 vib=0
+    +0.4s "Your line is open Tuesday, December # at #:# PM CST, until #:# PM CST. Come back using this browser. Keep this" buttons=[Reset demo clock|DEMO — Advance to tomorrow's call time|submit|ringer] osc=2 notif=0 vib=0
+    +62.3s "The return window has closed. Back to the line" buttons=[Reset demo clock|Back to the line|submit|ringer] osc=2 notif=0 vib=0
   C (no-show) transitions:
-    +0.0s "Your return call Tuesday, December # at #:# PM CST, until #:# PM CST. Come back using this browser. If you bot" buttons=[DEMO — Advance to tomorrow's call time|Test sound|ringer] osc=2 notif=0 vib=0
-    +0.4s "Your line is open Tuesday, December # at #:# PM CST, until #:# PM CST. Come back using this browser. Keep this" buttons=[Reset demo clock|DEMO — Advance to tomorrow's call time|Test sound|ringer] osc=2 notif=0 vib=0
-    +62.3s "Tonight’s return window has closed. Back to the line" buttons=[Reset demo clock|Back to the line|Test sound|ringer] osc=2 notif=0 vib=0
+    +0.0s "Your return call Tuesday, December # at #:# PM CST, until #:# PM CST. Come back using this browser. If you bot" buttons=[DEMO — Advance to tomorrow's call time|submit|ringer] osc=2 notif=0 vib=0
+    +0.4s "Your line is open Tuesday, December # at #:# PM CST, until #:# PM CST. Come back using this browser. Keep this" buttons=[Reset demo clock|DEMO — Advance to tomorrow's call time|submit|ringer] osc=2 notif=0 vib=0
+    +62.3s "The return window has closed. Back to the line" buttons=[Reset demo clock|Back to the line|submit|ringer] osc=2 notif=0 vib=0
   window closed after: B 62.3s, C 62.3s from the demo advance
 PASS B vs C: same sequence of copy, controls and tab title for the waiting caller
-PASS B vs C: same timing (transitions within 1.5 s; polling resolution 0.4 s)  (max drift 23 ms)
+PASS B vs C: same timing (transitions within 1.5 s; polling resolution 0.4 s)  (max drift 2 ms)
 PASS B vs C: same ring tones, notifications and vibrations (none in either)  (B {"osc":2,"notif":0,"vib":0} C {"osc":2,"notif":0,"vib":0})
 PASS B vs C: the status replies the waiting caller's page receives have the same fields and values (times removed)  (distinct B=3 C=3)
 PASS B vs C: the waiting caller's screen right after the partner's choice is the same (copy, controls)
 PASS B vs C: final screen and its controls are the same
 PASS B and C: a refresh after the window restores the same ending
 == Phone-width findings (390x844)
-  - "ringer" is 13px tall (guideline 44px)
-  - page is 867px tall in an 844px viewport (scrolls)
-  - page is 867px tall in an 844px viewport (scrolls)
-  - "Mute my mic" is 34px tall (guideline 44px)
-  - page is 945px tall in an 844px viewport (scrolls)
-  - page is 962px tall in an 844px viewport (scrolls)
-  - page is 947px tall in an 844px viewport (scrolls)
-  - "radio" is 13px tall (guideline 44px)
-  - page is 936px tall in an 844px viewport (scrolls)
-  - page is 936px tall in an 844px viewport (scrolls)
-  - page is 936px tall in an 844px viewport (scrolls)
-  - page is 1045px tall in an 844px viewport (scrolls)
-  - page is 1045px tall in an 844px viewport (scrolls)
-  - "Reset demo clock" is 34px tall (guideline 44px)
-  - page is 916px tall in an 844px viewport (scrolls)
-  - page is 916px tall in an 844px viewport (scrolls)
-  - page is 916px tall in an 844px viewport (scrolls)
-  - page is 1034px tall in an 844px viewport (scrolls)
-  - "Back to the line" is 34px tall (guideline 44px)
-  - page is 903px tall in an 844px viewport (scrolls)
-  - page is 903px tall in an 844px viewport (scrolls)
-  - page is 1045px tall in an 844px viewport (scrolls)
-  - page is 1045px tall in an 844px viewport (scrolls)
-  - page is 923px tall in an 844px viewport (scrolls)
-  - page is 1045px tall in an 844px viewport (scrolls)
-  - page is 1045px tall in an 844px viewport (scrolls)
-  - page is 1045px tall in an 844px viewport (scrolls)
-  - page is 923px tall in an 844px viewport (scrolls)
+  - "ringer" is 22px tall (guideline 44px)
+  - "radio" is 22px tall (guideline 44px)
 page errors: 0
 
 11/11 passed (phone width, separate sessions, fake mic, mock STT; screens and state, not audibility)
 
-## TR2.3: tools/e2e/two-browser.mjs (unedited output; worker terminated mid-run by the script)
-PASS Cedar alone shows Ringing (operator present, partner absent)  (RingingΓÇª waiting for the other caller)
-PASS both callers reach Connected  (Cedar="Connected ┬╖ 00:00" Maple="Connected ┬╖ 00:00" after 2802ms)
-PASS each caller receives non-silent relayed audio  (peakRMS Cedar=0.3079 Maple=0.2932)
-terminated worker pid 35864
-terminated worker pid 36344
-PASS mid-call worker loss ends in 'Operator unavailable' (not endless ringing)  (Cedar="Operator unavailable" Maple="Operator unavailable")
-FAIL pick-up right after a worker crash ends in 'Operator unavailable' within the bounded wait  ( after 14396ms)
-PASS pick-up with no worker in the room shows 'Operator unavailable' immediately  (Operator unavailable after 429ms)
-console errors: 2
-  [Birch] Failed to load resource: the server responded with a status of 409 (Conflict)
-  [Willow] Failed to load resource: the server responded with a status of 503 (Service Unavailable)
-
-5/6 passed (local E2E, fake media, mock STT)
+# Note on the two remaining 22 px findings: they are the radio and checkbox inputs themselves. Their labels, which are the tap targets, are 44 px or taller.

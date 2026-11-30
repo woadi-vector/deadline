@@ -40,3 +40,13 @@ Evidence: `docs/evidence/return-call-prototype.txt`, `docs/evidence/return-call-
 ## Pending, requires explicit authorization
 - **TR6.3** One live mutual-yes return call on real recognition. Billable (Deepgram). Do not run without the author authorizing that specific test. Before it: check current Deepgram pricing, confirm `mip_opt_out=true`, and use the worker's usage cap and five-minute window (`tools\live\start-live-window.ps1`). Deepgram has no enforceable hard spend cap.
 - Whatever the result, record it as one tester, one machine, scripted fictional details.
+
+## Addendum, 2026-11-30: phone-width pass, TR2.3, stale presence
+All local, mock recognizer, production build. No billable calls.
+- **TR2.3 closed.** `two-browser.mjs` 6/6 with the test unchanged. The earlier miss (a pick-up right after a worker crash got "line busy") is fixed: the message now follows worker health, and slot cleanup is unchanged (design §12).
+- **Regression:** unit 13/13, `diag-check.mjs` 16/16, `return-call.mjs` 13/13 (a pick-up during a healthy return call still gets "line busy").
+- **Phone-width walkthrough** (`tools/e2e/phone-walkthrough.mjs`, 390x844, two sessions): 11/11. Decline vs no-show identical in copy, timing (2 ms apart), buttons, status replies, and no ring, notification or vibration, **when the partner never checks in during the window**.
+- **Stale presence found, specified, not built.** A partner who chose Yes and closed the tab less than 15 s before the window opened still counted as present, so the waiting caller's line rang alone, which reveals the Yes. Author decision: FR-R5b (fresh check-in from both after the window opens) and FR-R5c (an interrupted ring keeps its timeout, then the neutral ending; the mutual opt-in it reveals is a documented limit). Tasks TR7.1–TR7.3; tests AT-R23, AT-R24, S7, S8.
+- **UI pass:** Audio check collapsed; 44 px tap targets for the choice rows and call controls; readable demo-clock reset; "The return window has closed."; tagline "Talk before you trade profiles." Record from a production build.
+- **Not re-run:** `audio-check.mjs` (needs the worker in tone-test mode; it now opens the collapsed panel first), `return-demo-off.mjs`, isolation.
+- **Still pending:** TR6.3, the live return call on real recognition, which needs the author's explicit authorization.

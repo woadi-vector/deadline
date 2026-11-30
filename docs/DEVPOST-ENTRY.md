@@ -29,7 +29,9 @@ DeadLine is a voice-first dating prototype that withholds profile details and at
 
 If the operator fails or falls behind, the line holds. It never falls back to your raw voice.
 
-After you hang up, each caller privately chooses whether to talk again. If both say yes and both come back at the scheduled time, the line rings once. In a phone-width walkthrough with two separate browser sessions, a "no" and a no-show gave the waiting caller the same copy, the same timing, the same buttons and no ring. That run used the mock recognizer and checked screens and state, not audio. The return call has not run on real speech recognition yet.
+After you hang up, each caller privately chooses whether to talk again. If both say yes and both come back at the scheduled time, the line rings once. In a phone-width walkthrough with two separate browser sessions, a "no" and a no-show gave the waiting caller the same copy, the same timing, the same buttons and no ring, when the no-show partner never checked in during the window. That run used the mock recognizer and checked screens and state, not audio. The return call has not run on real speech recognition yet.
+
+The walkthrough also found a gap. A partner who said yes and closed the tab just before the window opened still counted as present for 15 s, so the line rang for the waiting caller alone. That ring gives away the yes. The spec now requires both callers to check in fresh after the window opens, and gives an interrupted ring a neutral ending. Neither is built yet.
 
 This is a working prototype for consenting adult testers, not a finished dating service. Redaction can miss things, and voice and conversation can still identify people. The multi-night format and the reveal are not built yet.
 
@@ -56,7 +58,7 @@ I built DeadLine in Kiro IDE on Windows, using spec-driven development in a Vibe
 - Isolation tests against a live local LiveKit server: **10/10**, including manual subscribe attempts, reconnects and worker restarts.
 - **Six live listening tests** on real recognition (one tester, one machine, scripted fictional details). Phone numbers and a spoken name were masked. Emails were masked when spoken without a pause. With a pause of about 2.5 s or more inside an email, the start of the address was heard.
 - Property-based tests found bugs that every example test had missed, including a phone number that was never flagged.
-- A return call where the waiting caller sees the same screens for a decline and a no-show. Verified on the mock recognizer only: rules 13/13, two-path browser test 13/13, phone-width walkthrough 11/11.
+- A return call where the waiting caller sees the same screens for a decline and for a partner who never comes back. Verified on the mock recognizer only: rules 13/13, two-path browser test 13/13, phone-width walkthrough 11/11. A partner who leaves just before or during the window isn't covered yet.
 
 ### What I learned
 
@@ -64,7 +66,7 @@ A passing test suite and a working phone call are different things. A missing "l
 
 ### What's next
 
-A test with two people on two devices, a return call on real recognition, better handling of paused identifiers, fewer false masks on ordinary numbers, and then the multi-night format with its reveal.
+The stale-presence fix for the return call, a test with two people on two devices, a return call on real recognition, better handling of paused identifiers, fewer false masks on ordinary numbers, and then the multi-night format with its reveal.
 
 ## Built With
 
@@ -98,8 +100,8 @@ A test with two people on two devices, a return call on real recognition, better
 | Mock Deepgram adapter | 7/7 | Mock |
 | Isolation | 10/10 | Live local LiveKit |
 | Return call: unit / browser / demo-off | 13 / 13 / 11 | Mock recognizer only |
-| Phone-width walkthrough, two sessions (decline vs no-show) | 11/11 | Mock recognizer only; screens and state, not audio |
-| First-call browser test after the return-call change | 5/6 | Mock recognizer; after a worker crash a new caller now sees "line busy" instead of "Operator unavailable" (`.kiro/specs/return-call/tasks.md`, TR2.3) |
+| Phone-width walkthrough, two sessions (decline vs a partner who never checks in) | 11/11 | Mock recognizer only; screens and state, not audio |
+| First-call browser tests after the return-call change | 16/16, 6/6 | Mock recognizer |
 | Live listening tests | 6 runs | Real recognition, failures included |
 
 ## Demo video, thumbnail and titles

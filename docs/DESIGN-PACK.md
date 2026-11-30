@@ -37,7 +37,7 @@ Fictional details only. The roughly 3-second hold stays uncut in the first shot,
              the hook JSON, then hook-runs.log scrolling. Text: "47 hook runs. 15 failures caught."
              docs/evidence/pbt-run-1-before-fixes.txt. Text: "First property run: 2 of 8 passed."
 1:55-2:15  Return call at phone width: "Talk again?", both choose Yes, demo clock, one ring.
-           Then side by side: the waiting caller after a decline and after a no-show, same screen.
+           Then side by side: the waiting caller after a decline and after a partner who never came back, same screen.
            Text: "Mock recognizer. Demo clock. Not yet run on real recognition."
 2:15-2:30  Limit card: "It can miss things. A paused email got partly through. Fictional details only."
 ```
@@ -53,13 +53,15 @@ Fictional details only. The roughly 3-second hold stays uncut in the first shot,
 - No music you don't have rights to.
 
 **Describe it as** a voice-first dating prototype that withholds profile details and attempts to mask spoken identifiers. Don't call it anonymous: voice and conversation can still identify people.
-**Phone-width walkthrough (2026-11-30, mock recognizer, 390x844, two sessions).** Screenshots: `docs/evidence/phone-walkthrough/`. Every step from pick-up through the return call works, and the waiting caller's screen is the same after a decline and a no-show. What the screens show that affects the shots:
-- The "Audio check" diagnostics panel sits under every screen and is taller than the call controls. Every screen scrolls (867 to 1045 px tall in an 844 px viewport). Collapse it for recording, or crop to the call card.
-- "Reset demo clock" is light text on the yellow demo banner and is hard to read.
-- The Yes/No radio buttons and the ringer checkbox are 13 px, and "Mute my mic" and "Back to the line" are 34 px tall. 44 px is the usual touch-target guideline.
-- The tagline "names stay yours till the reveal" promises a reveal that isn't built.
-- "Tonight's return window has closed." reads oddly when the return time is in the afternoon.
-- The Next.js dev badge (the "N" circle, bottom left) overlaps the footer. Record a production build, or hide it.
+**Phone-width walkthrough (2026-11-30, mock recognizer, 390x844, two sessions, production build).** Screenshots: `docs/evidence/phone-walkthrough/`. Every step from pick-up through the return call works. The waiting caller's screen is the same after a decline and after a no-show **when the no-show partner never checks in during the window**. Scope the return-call shot and caption to that case.
+- **Don't claim more in the video.** A partner who chose Yes and left just before or during the window can still cause a ring, which reveals the Yes. The spec now covers it (FR-R5b, FR-R5c), but it isn't built or retested. Suggested caption for the side-by-side: "Decline or never came back: same screen. Mock recognizer."
+- **Fixed in the UI pass** (all checked in the screenshots):
+  - Audio check is collapsed behind its own control, so no screen scrolls at 390x844.
+  - The choice rows, call controls, "Back to the line" and the ringer row are 44 px tap targets.
+  - "Reset demo clock" is dark text on the yellow banner.
+  - The tagline reads "Talk before you trade profiles."
+  - The closing copy reads "The return window has closed."
+- **Record from a production build** (`npm run build`, then `npm run start`). The dev server's "N" badge overlaps the footer.
 ## 4. YouTube titles
 
 - **A (recommended):** `DeadLine - Kiroween 2026 Entry (Voice-First Dating Line, Built with Kiro)`: ranks for "Kiroween 2026" and "Kiroween entry", the searches judges and other entrants run.

@@ -199,8 +199,27 @@ memory covers late visitors (§8).
 | Routes | `/api/token` (adds `lineKey`, `callId`, `409 line_busy`), `/api/call/seen`, `/api/call/ended` (replaces a separate offer route: replies with `choose` or `closed`), `/api/return/status` (heartbeat), `/api/return/choose`, `/api/return/answer`, `/api/return/hangup`, `/api/demo/advance`, `/api/demo/reset`, `/api/demo/clock` (banner) | `client/app/api/**` |
 | No `operator_unavailable` view | Removed: with the worker absent, the attempt isn't started and both stay on `waiting` (FR-R5a), so nothing is revealed | — |
 | Client memory | Per-line records in `localStorage` keyed by line key; the tab's own line in `sessionStorage`; "Which caller are you?" when one profile holds several lines. The final outcome is stored and shown as stored, never recomputed from a clock. | `client/lib/returnMemory.ts` |
-| UI | "Talk again?" with Yes/No and **Confirm choice**; local date, time, and zone plus "Come back using this browser."; waiting; one ring with Answer; "Call ended." / "Tonight's return window has closed." / "Thanks. This line is closed."; demo control and banner | `client/app/ReturnPanel.tsx`, `client/app/page.tsx` |
+| UI | "Talk again?" with Yes/No and **Confirm choice**; local date, time, and zone plus "Come back using this browser."; waiting; one ring with Answer; "Call ended." / "The return window has closed." (was "Tonight's return window has closed.", changed 2026-11-30) / "Thanks. This line is closed."; demo control and banner | `client/app/ReturnPanel.tsx`, `client/app/page.tsx` |
 | A refresh during a first call | Counts as that caller's hang-up (the call can't survive a reload), so the offer follows if the server saw both connected | `client/app/page.tsx` |
 | Return call end | Either hang-up deletes the record; the other caller's in-call status poll sees `closed` and ends too | `/api/return/hangup`, `client/app/page.tsx` |
 | Demo off | All three demo endpoints (`clock`, `advance`, `reset`) return 404; `clock` originally returned 200 with `enabled:false` and was corrected to match FR-R11 | `client/app/api/demo/*` |
 | Store path | Fixed at `client/.data/return-calls.json`; an environment override was removed because it made the production build trace the whole project | `client/lib/returnStore.ts` |
+| Crash-state message (2026-11-30) | On an occupied line, the token route answers `503 operator_unavailable` (page: "Operator unavailable") when a line holder's page has reported the worker heartbeat stopping and the listed worker joined before that report. Otherwise it answers `409 line_busy`. The report only changes the message: it frees no slot and grants nothing, so a false report can't open the line. Slot cleanup is unchanged (stale callers still leave after 20 s). Between a crash and a holder noticing it (up to about 10 s), a new caller can still see "line busy". | `client/app/api/call/operator-lost/route.ts`, `client/lib/returnStore.ts`, `client/lib/livekit.ts`, `client/app/api/token/route.ts`, `client/app/page.tsx` |
+| Phone-width UI (2026-11-30) | Audio check collapsed behind a `<details>` control; 44 px touch targets for the choice rows, small buttons and the ringer row; readable demo-clock reset; tagline "Talk before you trade profiles." | `client/app/page.tsx`, `client/app/globals.css` |
+
+## 13. Stale presence (specified 2026-11-30; not built)
+The phone-width walkthrough found this. A partner chose Yes and closed the tab less than the
+presence timeout before the window opened. The server still counted them present, so the
+waiting caller's line rang alone for 45 s and then closed 15 s earlier than after a decline. A
+decliner can never cause a ring, so the ring told the waiting caller the partner chose Yes.
+- **Before the ring (FR-R5b).** Add a per-caller `checkedInAt` (real ms, memory only, like
+  presence), set by a status poll that arrives *after* the window opened in line time. The ring
+  condition becomes: both Yes, both `checkedInAt` within the presence timeout, window open,
+  line free, operator present. A heartbeat recorded before the window opened never sets it.
+  With the demo clock, "after the window opened" means after the advance moved line time past
+  `returnAt`. Nothing new is stored on disk (NFR-R1 unchanged).
+- **After the ring starts (FR-R5c).** A ring no longer ends early when a caller goes absent. It
+  ends at its original `ringEndsAt` unless both answer. The remaining caller then gets
+  `closed`, and the client shows "The return window has closed." The ring itself still reveals
+  mutual opt-in; that limit is documented, not hidden.
+- **Tests to add:** AT-R23 and AT-R24 (tasks.md), plus walkthrough cases S7 and S8.

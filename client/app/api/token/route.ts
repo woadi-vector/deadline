@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { callerTokens, operatorPresent } from "@/lib/livekit";
+import { callerTokens, operatorJoinedAt } from "@/lib/livekit";
 import { StoreError, joinLine, newLineKey } from "@/lib/returnStore";
 
 export async function POST(req: NextRequest) {
@@ -18,7 +18,8 @@ export async function POST(req: NextRequest) {
   }
   try {
     // No relay worker means no filtered audio: don't issue credentials to ring forever.
-    if (!(await operatorPresent())) {
+    const operatorSince = await operatorJoinedAt();
+    if (operatorSince === null) {
       return NextResponse.json({ error: "operator_unavailable" }, { status: 503 });
     }
     const tokens = await callerTokens(nickname.trim());
@@ -27,10 +28,14 @@ export async function POST(req: NextRequest) {
     const { lineKey, callerId } = newLineKey();
     let joined;
     try {
-      joined = await joinLine(callerId, tokens.identity);
+      joined = await joinLine(callerId, tokens.identity, operatorSince);
     } catch (e) {
       if (!(e instanceof StoreError)) throw e;
       joined = null; // return store unavailable: the first call still works, without a return offer
+    }
+    // A crashed worker can leave its call holding the line; say what is actually wrong.
+    if (joined === "operator_lost") {
+      return NextResponse.json({ error: "operator_unavailable" }, { status: 503 });
     }
     if (joined === "busy") {
       return NextResponse.json({ error: "line_busy" }, { status: 409 });

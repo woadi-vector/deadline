@@ -108,7 +108,7 @@ export function doneText(done: Done): string {
     case "completed":
       return "Call ended.";
     case "neutral":
-      return "Tonight\u2019s return window has closed.";
+      return "The return window has closed.";
     case "lost":
       return "We couldn\u2019t find your place on the line.";
     case "closed":
@@ -121,7 +121,7 @@ export function closedMessage(line: Line, lineNow: number): { done: Done; text: 
   if (line.reachedCall) return { done: "completed", text: "Call ended." };
   if (line.choice === "no") return { done: "closed", text: "Thanks. This line is closed." };
   if (line.choice === "yes" && (line.ringSeen || (line.windowEnd !== undefined && lineNow >= line.windowEnd))) {
-    return { done: "neutral", text: "Tonight\u2019s return window has closed." };
+    return { done: "neutral", text: "The return window has closed." };
   }
   if (line.choice === "yes") return { done: "lost", text: "We couldn\u2019t find your place on the line." };
   return { done: "closed", text: "This line is closed." };

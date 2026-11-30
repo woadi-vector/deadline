@@ -328,6 +328,10 @@ export default function Home() {
 
   const operatorUnavailable = useCallback(async () => {
     hangingUpRef.current = true;
+    // Tell the server this line's worker is gone, so a new caller hears "Operator unavailable"
+    // rather than "line busy" while this call's slot is still held. Message only; frees nothing.
+    const line = activeLineRef.current;
+    if (line) void returnPost("/api/call/operator-lost", line.lineKey).catch(() => undefined);
     await teardown();
     setStatus("unavailable");
   }, [teardown]);
@@ -701,7 +705,7 @@ export default function Home() {
     <main className="stage">
       <section className="phone" aria-label="Anonymous phone line">
         <p className="brand">DeadLine</p>
-        <p className="tagline">a warm, late-night line — names stay yours till the reveal</p>
+        <p className="tagline">Talk before you trade profiles.</p>
         <p className="techtest" role="note">
           Technical test — redaction is experimental and can miss things. Use only fictional details.
         </p>
@@ -719,7 +723,7 @@ export default function Home() {
           <p className="demobanner" role="alert" data-testid="demo-banner">
             DEMO CLOCK +{Math.floor(demo.offsetMs / 3_600_000)} h {Math.floor((demo.offsetMs % 3_600_000) / 60_000)} m — not
             real time{" "}
-            <button className="btn ghost small" onClick={() => void resetDemo()}>
+            <button className="btn ghost small demoreset" onClick={() => void resetDemo()}>
               Reset demo clock
             </button>
           </p>
@@ -816,8 +820,8 @@ export default function Home() {
 
         {error && <p className="nick-hint" style={{ color: "var(--danger)" }}>{error}</p>}
 
-        <section className="audiocheck" aria-label="Audio check">
-          <p className="audiocheck-title">Audio check</p>
+        <details className="audiocheck" data-testid="audiocheck">
+          <summary className="audiocheck-title">Audio check</summary>
           <div className="audiocheck-row">
             <button className="btn ghost small" onClick={testSound}>
               Test sound
@@ -900,7 +904,7 @@ export default function Home() {
             &ldquo;Sending&rdquo; covers this window&apos;s microphone. &ldquo;Hearing&rdquo; covers the other
             caller&apos;s audio arriving here. Levels show signal, not that you heard it.
           </p>
-        </section>
+        </details>
 
         <p className="note">
           This technical test relays your voice through a server worker. No names, photos, or

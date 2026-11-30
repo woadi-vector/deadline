@@ -154,7 +154,7 @@ console.log("== A: both callers join, hang up, choose Yes, return at the schedul
 
 // ---------------------------------------------------------------- B and C
 /** The waiting caller says Yes; the partner then declines (B) or says Yes and never returns (C). */
-const closedText = "Tonight\u2019s return window has closed.";
+const closedText = "The return window has closed.";
 async function demoClock(path) { return (await fetch(BASE + path, { method: "POST" })).json(); }
 async function waiting(sc, waiterName, partnerName, partnerChoice) {
   await demoClock("/api/demo/reset");

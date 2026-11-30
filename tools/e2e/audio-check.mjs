@@ -72,6 +72,7 @@ const text = async (page, sel) => ((await page.locator(sel).first().textContent(
 
 // 1. Local test tone (no LiveKit, no Deepgram)
 const solo = await openPage("Solo");
+await solo.locator("summary", { hasText: "Audio check" }).click(); // diagnostics are collapsed by default
 await solo.getByRole("button", { name: "Test sound" }).click();
 const tone = await localPeak(solo, 1300);
 check("1. local test tone generated and sent to output", tone.peak > 0.02 && tone.state === "running",

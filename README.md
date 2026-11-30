@@ -24,7 +24,7 @@ A late-night phone line for anonymous dating calls. Two callers talk by voice; t
 | Server-enforced isolation: neither caller can reach the other's raw microphone, including with a modified client | `tests/test_isolation.py` 10/10 | Live local LiveKit |
 | Fail-closed audio: if recognition fails, falls behind, or is missing, audio is held, never passed through | isolation test D; redaction tests | Simulated and live local |
 | Buffered redaction on real speech recognition (Deepgram Nova-3) | Six live listening tests, 2026-11-07 to 11-24 (`.kiro/specs/anonymous-call/LIVE-TEST-2-runsheet.md`) | One tester, one machine, scripted fictional lines |
-| Return call: private choice, identical instructions for every Yes, one ring on mutual yes plus mutual presence, identical outcome for a decline and a no-show | 13 unit tests; two-path browser test 13/13; demo-off test 11/11 (`docs/evidence/return-call-*.txt`) | Local, with the **mock** recognizer |
+| Return call: private choice, identical instructions for every Yes, one ring on mutual yes plus mutual presence, identical outcome for a decline and a no-show when the other caller never checks in | 13 unit tests; two-path browser test 13/13; demo-off test 11/11; phone-width walkthrough 11/11 (`docs/evidence/return-call-*.txt`, `docs/evidence/phone-walkthrough.txt`) | Local, with the **mock** recognizer. Stale-presence gap below. |
 
 **Measured on real speech** (one tester; not a real-world rate): the worker holds audio about 2.6–3.5 s. Phone numbers and a spoken name were masked. Emails were masked when spoken without a pause. With a pause of about 2.5 s or more inside an email, the start of the address was heard (recorded as a leak). Some ordinary numbers that Deepgram splits across a pause ("twenty eight", "nine thirty") are masked by mistake.
 
@@ -53,7 +53,9 @@ Start the client with `DEMO_CONTROLS=1`.
 1. Make a first call, then hang up in both sessions.
 2. Each caller answers "Talk again?", then presses **Confirm choice**.
 3. A Yes caller sees **"DEMO — Advance to tomorrow's call time"**. It moves the server's clock forward to the return time, and a yellow banner shows the clock is not real time.
-4. The line rings once only if both chose Yes and both are on the page. Otherwise, at the end of the arrival window, the caller who came back sees "Tonight's return window has closed." It's the same whether the other caller declined or didn't return.
+4. The line rings once only if both chose Yes and both are on the page. Otherwise, at the end of the arrival window, the caller who came back sees "The return window has closed." It's the same whether the other caller declined or never came back. Known gap: a partner who chose Yes and left just before or during the window can still cause a ring (see "Not verified" below).
+
+To record the demo, use a production build (`npm run build`, then `npm run start` with the same environment) so the Next.js dev badge isn't on screen.
 
 Timing is configurable: `RETURN_CHOICE_MINUTES` (30), `RETURN_DELAY_MINUTES` (1440), `RETURN_WINDOW_MINUTES` (15), `RETURN_RING_SECONDS` (45). Demo mode isn't private: its banner is visible to everyone on the test server.
 #### Return-call status (what is and isn't verified)
@@ -64,12 +66,14 @@ The return call is a **local prototype checked on the mock recognizer**. The moc
 | Two browser sessions, both paths (`tools/e2e/return-call.mjs`): both return and complete a second call; one returns alone and sees the neutral ending | 13/13 | Mock recognizer, fake microphones |
 | Demo mode off (`tools/e2e/return-demo-off.mjs`): demo endpoints return 404, no control or banner, a real-time ring works, and decoded return-call token grants equal the first-call grants | 11/11 | Mock recognizer |
 | Isolation after the change (`tests/test_isolation.py`) | 10/10 | Live local LiveKit |
-| First-call browser check after the change (`diag-check.mjs`) | 16/16 | Mock recognizer |
+| First-call browser checks after the change (`diag-check.mjs`, `two-browser.mjs`) | 16/16, 6/6 | Mock recognizer |
+| Phone-width walkthrough (`tools/e2e/phone-walkthrough.mjs`, 390x844, two sessions, production build): every step from pick-up to the return call; the waiting caller after a decline vs a no-show | 11/11 (same copy, timing within 2 ms, buttons, status replies; no ring, notification or vibration in either) | Mock recognizer; the no-show partner never checks in during the window |
 | **One live mutual-yes return call on real recognition** | **Pending** | Needs the author's explicit authorization. It makes billable Deepgram calls, so it hasn't run. |
 Not verified, so don't read the table as more than it says:
 - A passing browser check shows signals and page states. It doesn't show that anyone heard the call.
-- Unit tests only (not in a browser): a ring that starts in minute 14 and is answered after the window, and a no-show giving the same views as a decline. The browser run covered the decline only.
-- Not run: the corrupt-store check, timing measurement, a refresh while waiting, and `two-browser.mjs` after the change.
+- **Stale presence (known gap, specified, not built).** A partner who chose Yes and closed the tab less than 15 s before the window opened still counts as present, so the line can ring for the waiting caller alone. A decliner can never cause a ring, so that ring reveals the partner chose Yes. A partner who leaves after the ring starts reveals the same. The spec now requires a fresh check-in from both callers after the window opens (FR-R5b) and a neutral ending for an interrupted ring (FR-R5c). Until those are built and retested, "decline and no-show look the same" holds only when the other caller never checks in.
+- Unit tests only (not in a browser): a ring that starts in minute 14 and is answered after the window.
+- Not run: the corrupt-store check, timing measurement, and a refresh while waiting.
 - Not tested with two people on two devices. The return call must be resumed in the same browser profile.
 Full evidence and the acceptance-test table: `docs/evidence/return-call-prototype.txt`, `docs/evidence/return-call-demo-off-and-grants.txt`, `.kiro/specs/return-call/tasks.md`, and `.kiro/specs/return-call/CHECKPOINT-prototype.md`.
 

@@ -45,16 +45,27 @@ export function slugify(nickname: string): string {
  * credentials stay on the server). A missing room means no operator.
  */
 export async function operatorPresent(): Promise<boolean> {
+  return (await operatorJoinedAt()) !== null;
+}
+/**
+ * When the relay worker joined the playout room (epoch ms), or null if it isn't listed.
+ * A crashed worker stays listed until the server times it out; a restarted worker has a
+ * newer join time, which is how a stale "operator lost" report is told apart from a new worker.
+ */
+export async function operatorJoinedAt(): Promise<number | null> {
   const wsUrl = process.env.NEXT_PUBLIC_LIVEKIT_URL;
-  if (!wsUrl) return false;
+  if (!wsUrl) return null;
   const { apiKey, apiSecret } = getCredentials();
   const host = wsUrl.replace(/^ws(s?):\/\//, "http$1://");
   try {
     const svc = new RoomServiceClient(host, apiKey, apiSecret);
     const participants = await svc.listParticipants(PLAYOUT_ROOM);
-    return participants.some((p) => p.identity === OPERATOR_IDENTITY);
+    const op = participants.find((p) => p.identity === OPERATOR_IDENTITY);
+    if (!op) return null;
+    const ms = Number(op.joinedAtMs ?? BigInt(0));
+    return ms > 0 ? ms : Number(op.joinedAt ?? BigInt(0)) * 1000;
   } catch {
-    return false;
+    return null;
   }
 }
 
