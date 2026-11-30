@@ -60,7 +60,7 @@ Levels: **U** unit (injected clocks and config), **A** API in-process, **E** two
 ### Phase R2 — First-call integration
 - [x] **TR2.1** Token route: call registry, `lineKey`, `409 line_busy` (AT-R18).
 - [x] **TR2.2** `/api/call/seen`, `/api/call/ended` (AT-R18).
-- [ ] **TR2.3** Re-run milestone-1 E2E: `diag-check.mjs` 16/16 after the change. `two-browser.mjs` not re-run.
+- [ ] **TR2.3** Re-run milestone-1 E2E: `diag-check.mjs` 16/16 after the change. `two-browser.mjs` re-run 2026-11-30: 5/6. The miss: a pick-up right after a worker crash got `409 line_busy` ("The line is busy right now") instead of "Operator unavailable", because the crashed call's callers hold the line registry until they go stale (20 s). No audio path is involved. Open: the author decides whether to change the message or the test expectation. Evidence: `docs/evidence/phone-walkthrough.txt`.
 
 ### Phase R3 — Return API
 - [x] **TR3.1** `offer`, `choose`, `status`, `answer`, `hangup` (AT-R7–R9, AT-R17, AT-R22).

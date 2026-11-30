@@ -1,6 +1,6 @@
 # DeadLine: design pack (Kiroween 2026, Resurrection)
 
-Revised 2026-11-28 after a harness run. Changes from the earlier pack: the title card now names the dead technology, the Kiro segment moves up to 1:20 so a judge who stops at the 2-minute mark still sees it, and the property-test shot quotes the real run-1 line.
+Revised 2026-11-30 after the phone-width walkthrough: product description, mock-only return-call shot, titles, and screen notes. Earlier revision 2026-11-28 after a harness run. Changes from the earlier pack: the title card now names the dead technology, the Kiro segment moves up to 1:20 so a judge who stops at the 2-minute mark still sees it, and the property-test shot quotes the real run-1 line.
 
 The mechanism is **audible**, and the client UI shows no masking indicator. So the picture has to carry it: a waveform built in the video editor from the listener's actual recorded audio, and the worker's content-free `pipeline event: mask:phone` log line. Label the waveform as made in editing. Don't draw static where the recording has none.
 
@@ -36,7 +36,9 @@ Fictional details only. The roughly 3-second hold stays uncut in the first shot,
              .kiro/steering/safety-invariants.md ("Audio never fails open")
              the hook JSON, then hook-runs.log scrolling. Text: "47 hook runs. 15 failures caught."
              docs/evidence/pbt-run-1-before-fixes.txt. Text: "First property run: 2 of 8 passed."
-1:55-2:15  Return call: both choose Yes, demo clock, one ring. Text: "Mock recognizer. Demo clock."
+1:55-2:15  Return call at phone width: "Talk again?", both choose Yes, demo clock, one ring.
+           Then side by side: the waiting caller after a decline and after a no-show, same screen.
+           Text: "Mock recognizer. Demo clock. Not yet run on real recognition."
 2:15-2:30  Limit card: "It can miss things. A paused email got partly through. Fictional details only."
 ```
 
@@ -50,11 +52,19 @@ Fictional details only. The roughly 3-second hold stays uncut in the first shot,
 - If a take leaks, record again. Don't cut the leak out and present the take as clean; the limit card stays either way.
 - No music you don't have rights to.
 
+**Describe it as** a voice-first dating prototype that withholds profile details and attempts to mask spoken identifiers. Don't call it anonymous: voice and conversation can still identify people.
+**Phone-width walkthrough (2026-11-30, mock recognizer, 390x844, two sessions).** Screenshots: `docs/evidence/phone-walkthrough/`. Every step from pick-up through the return call works, and the waiting caller's screen is the same after a decline and a no-show. What the screens show that affects the shots:
+- The "Audio check" diagnostics panel sits under every screen and is taller than the call controls. Every screen scrolls (867 to 1045 px tall in an 844 px viewport). Collapse it for recording, or crop to the call card.
+- "Reset demo clock" is light text on the yellow demo banner and is hard to read.
+- The Yes/No radio buttons and the ringer checkbox are 13 px, and "Mute my mic" and "Back to the line" are 34 px tall. 44 px is the usual touch-target guideline.
+- The tagline "names stay yours till the reveal" promises a reveal that isn't built.
+- "Tonight's return window has closed." reads oddly when the return time is in the afternoon.
+- The Next.js dev badge (the "N" circle, bottom left) overlaps the footer. Record a production build, or hide it.
 ## 4. YouTube titles
 
-- **A (recommended):** `DeadLine - Kiroween 2026 Entry (Anonymous Voice Dating Line, Built with Kiro)`: ranks for "Kiroween 2026" and "Kiroween entry", the searches judges and other entrants run.
+- **A (recommended):** `DeadLine - Kiroween 2026 Entry (Voice-First Dating Line, Built with Kiro)`: ranks for "Kiroween 2026" and "Kiroween entry", the searches judges and other entrants run.
 - **B:** `DeadLine: Your Phone Number Turns to Static | Kiroween 2026 Resurrection`: ranks for category browsers searching "Kiroween Resurrection" and names the mechanism in the title.
-- **C:** `Real-Time Speech Redaction for Anonymous Dating Calls | Kiro Kiroween 2026`: ranks for developers searching PII audio redaction or speech redaction.
+- **C:** `Real-Time Speech Redaction for Voice Dating Calls | Kiro Kiroween 2026`: ranks for developers searching PII audio redaction or speech redaction.
 - **D:** `Spec-Driven Development and Test Hooks in Kiro: Privacy Phone Line | Kiroween 2026`: names Kiro by function; ranks for "Kiro spec driven development" and "Kiro hooks".
 
 ## Handoff
